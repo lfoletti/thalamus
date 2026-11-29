@@ -1,0 +1,41 @@
+# 28. Sous l'index binaire, une réparation de dimension est refusée
+
+**Statut** : défaut reproduit le 29 novembre 2026, correction non écrite, rien d'envoyé. Reproduction : branche locale `co-48-binary-repair` (commit 5981528), base `main` d5b79f4 (v2.176.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
+
+## Le défaut
+
+Un magasin rempli sans encodeur porte des vecteurs d'attente d'une autre largeur (64 dimensions chez kg). Rouvert avec l'encodeur, `vector_dimension_repair` doit les réécrire à la largeur de l'encodeur. Sous l'index HNSW il le fait. Sous l'index binaire il échoue pour chaque lot :
+
+```
+write batch at 0: vectorstore: upsert_batch: invalid embedding at index 0:
+vector dimension mismatch: got 8, expected 32
+```
+
+## La cause, lue dans le code
+
+- `initBinaryIndex` (`pkg/core/store_binary.go`, lignes 41 à 45) : quand la dimension du magasin est laissée à la détection (`VectorDim == 0`), il lit la largeur du premier vecteur stocké et l'écrit dans `s.config.VectorDim`.
+- `UpsertBatch` (`pkg/core/store_crud.go`) valide chaque vecteur contre `s.config.VectorDim`. Les vecteurs de l'encodeur sont donc refusés : le magasin se croit de la largeur des vecteurs d'attente.
+- Sous HNSW sans quantification, l'ouverture ne fixe pas `VectorDim` ; la réparation passe.
+
+Essai fait : en gardant la largeur détectée dans une variable locale au lieu de `s.config.VectorDim`, le test de reproduction passe.
+
+Cet essai ne suffit pas comme correction : l'index binaire reste créé à l'ancienne largeur, et `binaryAdd` ignore tout vecteur d'une autre largeur. Les vecteurs réparés seraient écrits mais absents de l'index jusqu'à la réouverture. La correction doit aussi reconstruire l'index à la largeur de l'encodeur.
+
+Non vérifié : le commentaire d'`initBinaryIndex` dit suivre le HNSW quantifié ; le même défaut y est possible.
+
+## Reproduction
+
+`TestARepairRewritesPlaceholderVectorsUnderEachIndex` (`pkg/cortexdb/reembed_binary_repro_test.go`) : deux lignes de 32 dimensions, réouverture avec un encodeur de 8 dimensions, réparation. Le cas `hnsw` passe, le cas `binary` échoue avec le message ci-dessus.
+
+```
+go test ./pkg/cortexdb -count=1 \
+  -run TestARepairRewritesPlaceholderVectorsUnderEachIndex
+```
+
+## Langues européennes
+
+Sans effet : le défaut ne dépend pas du texte.
+
+## Ce que kg fait en attendant
+
+newskit 1d2fd9c : le moteur d'une construction complète de cerveau est lancé sans `CORTEXDB_VECTOR_INDEX` ni `CORTEXDB_BINARY_OVERSAMPLE` (`cerveau_cortexdb.Serveur`). Le cerveau servi garde l'index binaire : ses passages encodent à l'écriture et n'appellent pas la réparation sur des vecteurs d'attente. Après une correction amont et une version du moteur, ce contournement se retire.
