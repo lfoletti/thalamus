@@ -1,6 +1,6 @@
 # 28. Sous l'index binaire, une réparation de dimension est refusée
 
-**Statut** : défaut reproduit le 29 novembre 2026 ; correction envoyée le même jour, liliang-cn/cortexdb#284, en brouillon (branche `co-48-binary-repair`, commit 0dca5ce, base `main` aedb3b9, v2.177.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
+**Statut** : défaut reproduit le 29 novembre 2026 ; correction envoyée le même jour, liliang-cn/cortexdb#284, en relecture depuis le 29 novembre (CI verte, Codecov : 100 % du diff ; branche `co-48-binary-repair`, commit 0dca5ce, base `main` aedb3b9, v2.177.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
 
 ## Le défaut
 
