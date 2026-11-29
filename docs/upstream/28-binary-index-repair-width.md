@@ -1,6 +1,6 @@
 # 28. Sous l'index binaire, une réparation de dimension est refusée
 
-**Statut** : défaut reproduit le 29 novembre 2026, correction non écrite, rien d'envoyé. Reproduction : branche locale `co-48-binary-repair` (commit 5981528), base `main` d5b79f4 (v2.176.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
+**Statut** : défaut reproduit le 29 novembre 2026 ; correction envoyée le même jour, liliang-cn/cortexdb#284, en brouillon (branche `co-48-binary-repair`, commit 0dca5ce, base `main` aedb3b9, v2.177.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
 
 ## Le défaut
 
@@ -39,3 +39,17 @@ Sans effet : le défaut ne dépend pas du texte.
 ## Ce que kg fait en attendant
 
 newskit 1d2fd9c : le moteur d'une construction complète de cerveau est lancé sans `CORTEXDB_VECTOR_INDEX` ni `CORTEXDB_BINARY_OVERSAMPLE` (`cerveau_cortexdb.Serveur`). Le cerveau servi garde l'index binaire : ses passages encodent à l'écriture et n'appellent pas la réparation sur des vecteurs d'attente. Après une correction amont et une version du moteur, ce contournement se retire.
+
+## La correction envoyée (#284)
+
+- `initBinaryIndex` garde pour l'index la largeur lue dans la table ; `Config.VectorDim` reste à 0 à l'ouverture, comme sous HNSW sans quantification.
+- `binaryAdd` retire de l'index le code d'une ligne réécrite à une autre largeur.
+- L'index garde sa largeur jusqu'à la réouverture, où il se refait depuis la table. D'ici là, la recherche à la nouvelle largeur balaie la table.
+
+Écarté après la relecture adverse du 29 novembre : le déplacement de l'index vers la nouvelle largeur sans réouverture. Une reconstruction qui échouait laissait un index vide auquel la recherche se fiait (1 ligne rendue sur 5), et le compte d'écritures qui décidait du déplacement pouvait contredire la table.
+
+Changements visibles pour un appelant, nommés dans le corps : `Config().VectorDim` et `Stats().Dimensions` valent 0 jusqu'à la première écriture d'un magasin binaire rouvert ; la première écriture fixe la dimension ; une requête d'une largeur que l'index ne porte pas balaie la table au lieu d'être refusée.
+
+Preuve : 4 tests rouges sur `main` avec le message du défaut, 1 test de garde, 5 mutations à la main tuées, patch couvert en entier. Notes du lot : `thalamus_local/docs/pr/lot_binaire/`.
+
+Après la fusion et une version du moteur qui la porte : retirer le contournement de newskit (1d2fd9c).
