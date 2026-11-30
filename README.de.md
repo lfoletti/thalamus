@@ -204,7 +204,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 
 ## Roadmap
 
-**Erledigt** (2. November 2026, Release 0.6.0)
+**Erledigt** (30. November 2026, Release 0.7.0)
 
 - Rechte, Schlüssel und ein MCP-Endpunkt pro Gehirn.
 - Föderierter Abruf über die Gehirne, die eine Person lesen darf, mit der Quelle jedes Auszugs.
