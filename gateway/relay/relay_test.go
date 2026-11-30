@@ -49,6 +49,7 @@ type brain struct {
 	denyTool          string                    // one tool the brain refuses to the key (PermissionDenied)
 	docs              map[string]map[string]any // what knowledge_get serves by id, in any collection
 	failID            string                    // a knowledge_get id whose call fails
+	nullID            string                    // a knowledge_get id answered with null
 	missing           bool                      // knowledge_get answers NotFound for an id it does not serve, as the engine does
 	graph             map[string]fakeGraph      // what get_nodes, knowledge_memory_neighbors and expand_graph serve, by the caller's secret
 	slow              map[string]time.Duration  // how long knowledge_search waits, by collection
@@ -289,6 +290,9 @@ func (b *brain) CallTool(ctx context.Context, req *rpcv1.CallToolRequest) (*rpcv
 		_ = json.Unmarshal([]byte(req.GetArgsJson()), &get)
 		if get.KnowledgeID == b.badID && b.badID != "" {
 			return &rpcv1.CallToolResponse{ResultJson: "not json"}, nil
+		}
+		if get.KnowledgeID == b.nullID && b.nullID != "" {
+			return &rpcv1.CallToolResponse{ResultJson: "null"}, nil
 		}
 		if get.KnowledgeID == b.failID && b.failID != "" {
 			return nil, errors.New("no such document " + get.KnowledgeID)
