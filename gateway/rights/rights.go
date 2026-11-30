@@ -110,6 +110,22 @@ type Convention struct {
 	// Emerge is how many documents must propose a theme before th_themes
 	// names it a candidate; 0 means DefaultEmerge.
 	Emerge int `yaml:"emerge"`
+	// Statuses are the values metadata status may take; empty means
+	// DefaultStatuses. A declared list must name current, the status of a
+	// document written without one, and replaced, which documents already
+	// carry: without it they could no longer be corrected or renamed.
+	Statuses []string `yaml:"statuses"`
+}
+
+// DefaultStatuses are the statuses when a convention names none.
+var DefaultStatuses = []string{"current", "replaced"}
+
+// StatusList is the values metadata status may take.
+func (c Convention) StatusList() []string {
+	if len(c.Statuses) == 0 {
+		return slices.Clone(DefaultStatuses)
+	}
+	return c.Statuses
 }
 
 // DefaultUnsorted is the unsorted theme when a convention names none.
@@ -163,7 +179,7 @@ func (c Convention) check() error {
 	if len(c.Natures) == 0 {
 		return errors.New("the convention needs natures")
 	}
-	for kind, list := range map[string][]string{"theme": c.Themes, "nature": c.Natures} {
+	for kind, list := range map[string][]string{"theme": c.Themes, "nature": c.Natures, "status": c.Statuses} {
 		seen := map[string]bool{}
 		for _, v := range list {
 			if !Name(v) {
@@ -174,6 +190,9 @@ func (c Convention) check() error {
 			}
 			seen[v] = true
 		}
+	}
+	if len(c.Statuses) > 0 && !(slices.Contains(c.Statuses, "current") && slices.Contains(c.Statuses, "replaced")) {
+		return errors.New("the convention's statuses need current and replaced: current is the status of a document written without one, and replaced the one older documents carry")
 	}
 	if slices.Contains(c.Natures, "theme") {
 		return errors.New(`nature "theme" would read as a theme document: every id theme:<subject> declares a theme`)

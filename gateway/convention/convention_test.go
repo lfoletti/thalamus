@@ -13,7 +13,7 @@ var conv = rights.Convention{Themes: []string{"tests", "git"}, Natures: []string
 
 // Every rule of a write in a brain with a convention, one case each: the
 // document's theme and nature come from the brain's closed lists, a dated
-// nature carries its day, the status is current or replaced, and a new
+// nature carries its day, the status is one of the brain's, and a new
 // document's id says its nature and theme. A document the brain already has
 // keeps its id, whatever its form.
 func TestEachRuleOfTheConvention(t *testing.T) {
@@ -45,7 +45,7 @@ func TestEachRuleOfTheConvention(t *testing.T) {
 		{"a dated nature with a bad date", "pitfall:tests:x", map[string]string{"theme": "tests", "nature": "pitfall", "date": "2 Nov 2026"}, false, "metadata date, as YYYY-MM-DD"},
 		{"a date that is not a day", "rule:tests:x", with("date", "2026-13-40"), false, "metadata date, as YYYY-MM-DD"},
 		{"a dated nature with its date", "pitfall:tests:x", map[string]string{"theme": "tests", "nature": "pitfall", "date": "2026-11-02"}, false, ""},
-		{"a status outside current and replaced", "rule:tests:x", with("status", "old"), false, "metadata status, current or replaced"},
+		{"a status outside current and replaced", "rule:tests:x", with("status", "old"), false, "metadata status, one of: current, replaced"},
 		{"a replaced status", "rule:tests:x", with("status", "replaced"), false, ""},
 		{"a new document without an id", "", ok, false, "a document_id <nature>:<theme>:<subject>"},
 		{"a new id of another form", "fail-first", ok, false, "a document_id <nature>:<theme>:<subject>"},
@@ -309,5 +309,30 @@ func TestAProposalOfAKnownThemeIsFiledUnderIt(t *testing.T) {
 func TestKnownListsEachThemeOnce(t *testing.T) {
 	if got := fmt.Sprint(Known(conv, []string{"git", "ops", "ops"})); got != "[tests git ops]" {
 		t.Fatalf("known: %s", got)
+	}
+}
+
+// A brain may declare its own statuses: a todo closes as done or abandoned.
+// A declared list replaces the default one, current and replaced, entirely.
+func TestABrainMayDeclareItsStatuses(t *testing.T) {
+	c := conv
+	c.Statuses = []string{"current", "replaced", "done", "abandoned"}
+	for _, s := range []string{"done", "abandoned", "replaced", "current"} {
+		got, err := Check(c, "rule:tests:x", map[string]string{"theme": "tests", "nature": "rule", "status": s}, false, nil)
+		if err != nil || got["status"] != s {
+			t.Errorf("%s: %v %v", s, got, err)
+		}
+	}
+	_, err := Check(c, "rule:tests:x", map[string]string{"theme": "tests", "nature": "rule", "status": "old"}, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "metadata status, one of: current, replaced, done, abandoned") {
+		t.Errorf("old: %v", err)
+	}
+	_, err = Check(conv, "rule:tests:x", map[string]string{"theme": "tests", "nature": "rule", "status": "done"}, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "metadata status, one of: current, replaced") {
+		t.Errorf("done without the list: %v", err)
+	}
+	c.Statuses = []string{"current", "done"}
+	if _, err := Check(c, "rule:tests:x", map[string]string{"theme": "tests", "nature": "rule", "status": "replaced"}, false, nil); err == nil {
+		t.Error("replaced outside a declared list was accepted")
 	}
 }

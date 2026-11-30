@@ -43,8 +43,8 @@ func Check(c rights.Convention, id string, md map[string]string, exists bool, de
 	delete(out, "declares_theme")
 	if out["status"] == "" {
 		out["status"] = "current"
-	} else if s := out["status"]; s != "current" && s != "replaced" {
-		return nil, refuse("the brain's convention needs metadata status, current or replaced")
+	} else if !slices.Contains(c.StatusList(), out["status"]) {
+		return nil, refuse("the brain's convention needs metadata status, one of: %s", strings.Join(c.StatusList(), ", "))
 	}
 	known := Known(c, declared)
 	unsorted := c.UnsortedTheme()

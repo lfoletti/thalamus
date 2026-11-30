@@ -430,6 +430,17 @@ func TestABrainMayDeclareAConvention(t *testing.T) {
 	if c.UnsortedTheme() != "unsorted" || (Convention{Unsorted: "a-classer"}).UnsortedTheme() != "a-classer" || c.EmergeAt() != DefaultEmerge || (Convention{Emerge: 3}).EmergeAt() != 3 {
 		t.Fatalf("unsorted and emerge: %q %d", c.UnsortedTheme(), c.EmergeAt())
 	}
+	if strings.Join(c.StatusList(), ",") != "current,replaced" || strings.Join((Convention{Statuses: []string{"current", "done"}}).StatusList(), ",") != "current,done" {
+		t.Fatalf("statuses: %v", c.StatusList())
+	}
+	withStatuses := parse(t, strings.Replace(sample, "    collection: team-acme\n", "    collection: team-acme\n    convention:\n      themes: [tests]\n      natures: [todo]\n      statuses: [current, replaced, done, abandoned]\n", 1))
+	if s := withStatuses.Brains["team/acme"].Convention.StatusList(); strings.Join(s, ",") != "current,replaced,done,abandoned" {
+		t.Fatalf("declared statuses: %v", s)
+	}
+	c.StatusList()[0] = "changed"
+	if DefaultStatuses[0] != "current" {
+		t.Fatal("a caller changed the default statuses of every brain")
+	}
 	if r.Brains["org/reference"].Convention != nil {
 		t.Fatal("a brain without a convention has none")
 	}
@@ -450,6 +461,10 @@ func TestABrainMayDeclareAConvention(t *testing.T) {
 		{"    convention:\n      themes: [tests]\n      natures: [rule, nan]\n", `nature "nan"`},
 		{"    convention:\n      themes: [tests]\n      natures: [rule, theme]\n", `nature "theme" would read as a theme document`},
 		{"    convention:\n      themes: [tests]\n      natures: [rule]\n      unsorted: inf\n", `unsorted "inf"`},
+		{"    convention:\n      themes: [tests]\n      natures: [rule]\n      statuses: [Done]\n", `status "Done"`},
+		{"    convention:\n      themes: [tests]\n      natures: [rule]\n      statuses: [current, done, done]\n", `status "done" twice`},
+		{"    convention:\n      themes: [tests]\n      natures: [rule]\n      statuses: [done, abandoned]\n", `statuses need current and replaced`},
+		{"    convention:\n      themes: [tests]\n      natures: [rule]\n      statuses: [current, done]\n", `statuses need current and replaced`},
 	} {
 		_, err := Parse([]byte(strings.Replace(sample, "    collection: team-acme\n", "    collection: team-acme\n"+tc.conv, 1)))
 		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "team/acme") {
