@@ -1,6 +1,6 @@
 # 27. Le point de contrôle automatique du WAL devient un réglage
 
-**Statut** : envoyée en brouillon le 29 novembre 2026 (#279). Branche `co-45-wal-autocheckpoint` du fork lfoletti/cortexdb (tête 8cd906b), base `main` 8b46456 (v2.175.0). **Taille** : 80 lignes hors tests, 246 lignes de tests. **Dépend de** : rien. **Motivée par** : le passage du serveur de kg (ai-engineering, 28 novembre 2026), où 200 appels de `delete_document_graph` ont pris 978 s.
+**Statut** : fusionnée le 29 novembre 2026 (#279, d0b4acfc2), dans v2.176.0. Branche `co-45-wal-autocheckpoint` du fork lfoletti/cortexdb (tête 8cd906b), base `main` 8b46456 (v2.175.0). **Taille** : 80 lignes hors tests, 246 lignes de tests. **Dépend de** : rien. **Motivée par** : le passage du serveur de kg (ai-engineering, 28 novembre 2026), où 200 appels de `delete_document_graph` ont pris 978 s.
 
 ## Le défaut
 
