@@ -70,7 +70,7 @@ func (s *Server) addWriteTools(srv *mcp.Server, user string) {
 			}
 			return s.add(ctx, user, args), nil
 		})
-	srv.AddTool(&mcp.Tool{Name: "th_get", Description: "Reads one document, by brain and knowledge_id (both are on the provenance line of a th_recall result or of the hook's extract), in a brain the caller may read. In a brain served in excerpts, a source document is cut to its first words, with the address of the original.",
+	srv.AddTool(&mcp.Tool{Name: "th_get", Description: "Reads one document, by brain and knowledge_id (both are on the provenance line of a th_recall result or of the hook's extract), in a brain the caller may read. A document renamed by th_rename is served under a former id too, with renamed_from. In a brain served in excerpts, a source document is cut to its first words, with the address of the original.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"brain":        map[string]any{"type": "string"},
 			"knowledge_id": map[string]any{"type": "string"},
@@ -161,6 +161,9 @@ func (s *Server) write(ctx context.Context, user string, args addArgs) (*mcp.Cal
 	if err != nil {
 		return errResult(err), err
 	}
+	// former_ids is th_rename's: a value sent is dropped; in a brain with a
+	// convention, a rewrite keeps the stored one.
+	delete(args.Metadata, formerIDs)
 	access, _ := s.rights().Access(user, args.Brain)
 	refused := func(err error, denied bool) (*mcp.CallToolResult, error) {
 		// The cause goes back as it is, for REST to tell its kind.
@@ -194,7 +197,7 @@ func (s *Server) write(ctx context.Context, user string, args addArgs) (*mcp.Cal
 		// session that rewrites a state without metadata keeps its theme
 		// and nature. A key the caller sends wins.
 		args.Metadata = keepStored(stored, args.Metadata)
-		md, err := s.followsConvention(ctx, b, user, *c, args, exists)
+		md, err := s.followsConvention(ctx, b, user, *c, args, exists, "")
 		if err != nil {
 			return refused(err, false)
 		}
@@ -259,7 +262,11 @@ func (e *nearCopy) Error() string {
 // replaces or distinct_from. A search or a read that fails, or does not
 // decode, refuses the write too: the gate does not open because the brain
 // could not be read. exists says the brain has a document of this id.
-func (s *Server) followsConvention(ctx context.Context, b rights.Brain, user string, c rights.Convention, args addArgs, exists bool) (map[string]string, error) {
+//
+// alias is a document the near-copy search passes over, as it passes over
+// the document itself: th_rename writes the text of the document it
+// renames.
+func (s *Server) followsConvention(ctx context.Context, b rights.Brain, user string, c rights.Convention, args addArgs, exists bool, alias string) (map[string]string, error) {
 	var declared []string
 	// The brain's themes are read for a new theme document, and for a
 	// document whose theme, or proposed theme, the convention does not list.
@@ -291,7 +298,7 @@ func (s *Server) followsConvention(ctx context.Context, b rights.Brain, user str
 	}
 	for _, h := range found.Results {
 		id := h.KnowledgeID
-		if id == args.DocumentID || id == md["replaces"] || id == md["distinct_from"] {
+		if id == args.DocumentID || id == alias || id == md["replaces"] || id == md["distinct_from"] {
 			continue
 		}
 		got, err := s.callBrain(ctx, b, user, args.Brain, "knowledge_get", map[string]any{"knowledge_id": id, "collection": nil})
@@ -386,6 +393,20 @@ func (s *Server) get(ctx context.Context, user string, args getArgs) *mcp.CallTo
 	}
 	ids := map[string]any{"knowledge_id": args.KnowledgeID}
 	result, err := s.callBrain(ctx, b, user, args.Brain, "knowledge_get", map[string]any{"knowledge_id": args.KnowledgeID, "collection": nil})
+	// A renamed document is served under a former id.
+	renamed := ""
+	if status.Code(err) == codes.NotFound {
+		to, cut, ferr := s.renamedTo(ctx, b, user, args.Brain, args.KnowledgeID)
+		switch {
+		case ferr != nil:
+			err = fmt.Errorf("%w (former ids not read: %v)", err, ferr)
+		case cut:
+			err = fmt.Errorf("%w (former ids read in the first %d groups only)", err, groupLimit)
+		case to != "":
+			renamed, ids["renamed_to"] = to, to
+			result, err = s.callBrain(ctx, b, user, args.Brain, "knowledge_get", map[string]any{"knowledge_id": to, "collection": nil})
+		}
+	}
 	entry := Entry{User: user, Brain: args.Brain, Tool: "th_get", IDs: ids}
 	if err != nil {
 		entry.Error, entry.Denied = err.Error(), denied(err)
@@ -417,9 +438,27 @@ func (s *Server) get(ctx context.Context, user string, args getArgs) *mcp.CallTo
 	if b.ExcerptWords > 0 {
 		result = excerptOf(b, result)
 	}
+	if renamed != "" {
+		if result, err = renamedFrom(result, args.KnowledgeID); err != nil {
+			entry.Error = err.Error()
+			s.note(entry)
+			return errResult(fmt.Errorf("th_get: %w", err))
+		}
+	}
 	entry.OK = true
 	s.note(entry)
 	return attributed(&mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, s.noticesFor([]string{args.Brain}, ""))
+}
+
+// renamedFrom adds to a knowledge_get result the id it was asked under.
+func renamedFrom(result, id string) (string, error) {
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(result), &doc); err != nil || doc == nil {
+		return "", fmt.Errorf("decode knowledge_get: not an object: %.40s", result)
+	}
+	doc["renamed_from"] = id
+	out, _ := json.Marshal(doc)
+	return string(out), nil
 }
 
 // excerptOf rewrites a knowledge_get result with the brain's excerpt of its

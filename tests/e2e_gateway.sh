@@ -192,6 +192,14 @@ got=$(mcp "$KMN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:deplo
 if printf '%s' "$got" | grep -q '\\"theme\\":\\"ops\\"' && printf '%s' "$got" | grep -q '\\"author\\":\\"lfoletti\\"' && ! printf '%s' "$got" | grep -q theme_proposed; then ok "the filed document keeps its author, under ops, without its proposal"; else ko "filed document" "$got"; fi
 thm=$(mcp "$LFN" "" th_themes '{"brain":"team/notes"}')
 printf '%s' "$thm" | grep -q '"theme\\":\\"ops\\",\\"documents\\":2,\\"declared\\":\\"document\\"' && ok "th_themes counts ops among the declared themes" || ko "th_themes after" "$thm"
+# th_rename writes the document under its new id with a corrected text,
+# deletes the old id, and th_get still serves it under the old one.
+ren=$(mcp "$KMN" "" th_rename '{"brain":"team/notes","knowledge_id":"rule:ops:freeze-friday","new_id":"rule:ops:no-friday-change","content":"No change reaches production on a Friday afternoon."}')
+printf '%s' "$ren" | grep -q 'renamed_from' && ok "th_rename gives rule:ops:freeze-friday a new id" || ko "th_rename" "$ren"
+got=$(mcp "$KMN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:no-friday-change"}')
+if printf '%s' "$got" | grep -q 'former_ids\\":\\"rule:ops:freeze-friday' && printf '%s' "$got" | grep -q 'on a Friday afternoon.\\"'; then ok "the new id serves the corrected text and its former id"; else ko "renamed document" "$got"; fi
+got=$(mcp "$LFN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:freeze-friday"}')
+if printf '%s' "$got" | grep -q 'renamed_from\\":\\"rule:ops:freeze-friday' && printf '%s' "$got" | grep -q 'rule:ops:no-friday-change'; then ok "the old id is deleted, th_get serves the document under it"; else ko "former id" "$got"; fi
 
 # The client: the plugin's hook asks th_recall with the user's key and
 # hands the extracts to Claude Code; a prompt too short asks nothing.

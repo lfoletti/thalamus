@@ -55,7 +55,7 @@ func (g group) key(k string) string {
 }
 
 // groupLimit bounds the groups one aggregate_metadata call returns.
-const groupLimit = 100000
+var groupLimit = 100000
 
 func (s *Server) groups(ctx context.Context, b rights.Brain, user, name string, by []string, filters map[string]string) ([]group, error) {
 	req := map[string]any{"type": "group_by", "group_by": by, "limit": groupLimit}
