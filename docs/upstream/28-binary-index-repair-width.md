@@ -1,6 +1,6 @@
 # 28. Sous l'index binaire, une réparation de dimension est refusée
 
-**Statut** : défaut reproduit le 29 novembre 2026 ; correction envoyée le même jour, liliang-cn/cortexdb#284, en relecture depuis le 29 novembre (CI verte, Codecov : 100 % du diff ; branche `co-48-binary-repair`, commit 0dca5ce, base `main` aedb3b9, v2.177.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
+**Statut** : fusionnée le 30 novembre 2026 (#284, df9c612), dans v2.177.1 ; en service chez kg en v2.178.0 depuis le 30 novembre. Défaut reproduit et correction envoyée le 29 novembre 2026 (CI verte, Codecov : 100 % du diff ; branche `co-48-binary-repair`, commit 0dca5ce, base `main` aedb3b9, v2.177.0). **Dépend de** : rien. **Motivée par** : le témoin du serveur de kg, rouge dès que `CORTEXDB_VECTOR_INDEX=binary` a été posé dans les unités (29 novembre 2026).
 
 ## Le défaut
 
@@ -36,9 +36,9 @@ go test ./pkg/cortexdb -count=1 \
 
 Sans effet : le défaut ne dépend pas du texte.
 
-## Ce que kg fait en attendant
+## Ce que kg faisait en attendant
 
-newskit 1d2fd9c : le moteur d'une construction complète de cerveau est lancé sans `CORTEXDB_VECTOR_INDEX` ni `CORTEXDB_BINARY_OVERSAMPLE` (`cerveau_cortexdb.Serveur`). Le cerveau servi garde l'index binaire : ses passages encodent à l'écriture et n'appellent pas la réparation sur des vecteurs d'attente. Après une correction amont et une version du moteur, ce contournement se retire.
+newskit 1d2fd9c (29 novembre) : le moteur d'une construction complète de cerveau est lancé sans `CORTEXDB_VECTOR_INDEX` ni `CORTEXDB_BINARY_OVERSAMPLE` (`cerveau_cortexdb.Serveur`). Le cerveau servi garde l'index binaire : ses passages encodent à l'écriture et n'appellent pas la réparation sur des vecteurs d'attente. Contournement retiré le 30 novembre 2026 (newskit a6b57f8, en 0.1.90) : la construction suit l'index des vecteurs du serveur ; le témoin du serveur, qui construit un cerveau sous `CORTEXDB_VECTOR_INDEX=binary`, est vert en v2.178.0 (72 tests).
 
 ## La correction envoyée (#284)
 
@@ -52,4 +52,4 @@ Changements visibles pour un appelant, nommés dans le corps : `Config().VectorD
 
 Preuve : 4 tests rouges sur `main` avec le message du défaut, 1 test de garde, 5 mutations à la main tuées, patch couvert en entier. Notes du lot : `thalamus_local/docs/pr/lot_binaire/`.
 
-Après la fusion et une version du moteur qui la porte : retirer le contournement de newskit (1d2fd9c).
+Fusionnée le 30 novembre 2026 ; contournement de newskit retiré le même jour (a6b57f8).
