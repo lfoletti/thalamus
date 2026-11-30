@@ -112,7 +112,8 @@ type Convention struct {
 	Emerge int `yaml:"emerge"`
 	// Statuses are the values metadata status may take; empty means
 	// DefaultStatuses. A declared list must name current, the status of a
-	// document written without one.
+	// document written without one, and replaced, which documents already
+	// carry: without it they could no longer be corrected or renamed.
 	Statuses []string `yaml:"statuses"`
 }
 
@@ -122,7 +123,7 @@ var DefaultStatuses = []string{"current", "replaced"}
 // StatusList is the values metadata status may take.
 func (c Convention) StatusList() []string {
 	if len(c.Statuses) == 0 {
-		return DefaultStatuses
+		return slices.Clone(DefaultStatuses)
 	}
 	return c.Statuses
 }
@@ -190,8 +191,8 @@ func (c Convention) check() error {
 			seen[v] = true
 		}
 	}
-	if len(c.Statuses) > 0 && !slices.Contains(c.Statuses, "current") {
-		return errors.New("the convention's statuses need current, the status of a document written without one")
+	if len(c.Statuses) > 0 && !(slices.Contains(c.Statuses, "current") && slices.Contains(c.Statuses, "replaced")) {
+		return errors.New("the convention's statuses need current and replaced: current is the status of a document written without one, and replaced the one older documents carry")
 	}
 	if slices.Contains(c.Natures, "theme") {
 		return errors.New(`nature "theme" would read as a theme document: every id theme:<subject> declares a theme`)
