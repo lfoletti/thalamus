@@ -204,7 +204,7 @@ docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus
 
 ## 路线图
 
-**已完成**（2026 年 11 月 2 日，版本 0.6.0）
+**已完成**（2026 年 11 月 30 日，版本 0.7.0）
 
 - 权限、key，以及每个大脑一个 MCP 端点。
 - 在某人可读的大脑上进行联邦召回，每条摘录附有来源。
