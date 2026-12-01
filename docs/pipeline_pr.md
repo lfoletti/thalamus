@@ -23,6 +23,29 @@ Le 20 octobre 2026, chaque trou trouvé après le lancement de la chaîne lourde
 
 Le 21 octobre 2026, le niveau 3 de l'amendement du second tour a trouvé quatre trous que les niveaux 1 et 2 ne voyaient pas, d'où les trois ajouts ci-dessus : les bancs ont trouvé un circuit entier refusé (`th_pending` sous la règle du préfixe `_`) et un banc resté sur l'ancienne API ; `gremlins` un survivant réel sur `knowledge_save` ; la suite `-race` un test qui lisait l'horloge deux fois (1 échec sur 12). Un quatrième ajout tient à la méthode : la mutation à la main passe par `make handmut`, qui restaure le fichier depuis une copie et refuse un fichier non commis, parce qu'un `git checkout -- <fichier>` après une mutation a retiré un correctif non commis.
 
+### Proportion de la vérification (décision du mainteneur, 1er décembre 2026)
+
+Le 28 novembre 2026, un correctif de 6 lignes a coûté environ 35 minutes de cycle, dont 25 d'attente machine. La règle qui en sort : avant de lancer une vérification, on pèse sa proportion au changement. Les trois niveaux restent la référence ; l'évaluation dit lesquels un changement donné doit payer.
+
+Quatre points se pèsent :
+
+1. Taille : les lignes changées hors tests.
+2. Risque : le changement touche-t-il un accès, un secret, un refus, une écriture de données ou un contrat public (schéma d'outil, API, RPC) ?
+3. Exposition : dépôt public, code relu ou fusionné par un tiers, service en production.
+4. Coût : la durée mesurée de chaque étape (tableau ci-dessus ; relecture adverse environ 20 min), jamais une durée devinée.
+
+Le résultat s'annonce en une ligne avant de lancer : ce qui est lancé, ce qui est laissé et pourquoi. Il se note dans `failing_first.md` du lot.
+
+| Changement | Vérification |
+| :- | :- |
+| Documentation seule (fiche, README, corps de PR) | la CI ; aucun niveau 3 |
+| Tests seuls | `patchcov` (niveau 1, déjà écrit ci-dessus) |
+| Petit amendement après une relecture adverse complète | niveau 1, puis relecture adverse limitée au diff entre les deux têtes |
+| Code sans effet sur la sécurité ni sur un contrat public | niveaux 1 et 2 ; le niveau 3 se pèse sur sa durée mesurée et le risque nommé |
+| Code qui touche un accès, un secret, un refus, une écriture ou un contrat public | les trois niveaux, quelle que soit la taille |
+
+Jamais allégé : ce que l'amont exige d'une PR (une mutation par règle dans la section « Failing first », zéro ligne non couverte au rapport Codecov) reste dû, quelle que soit la ligne du tableau.
+
 ### Niveau 2 : cinq contrôles par classe (décision du mainteneur, 21 octobre 2026)
 
 Le 21 octobre 2026, le second tour de revue des PR #72 à #77 a posé 14 points. Onze étaient trouvables avec ce que le dépôt contenait déjà. Le schéma : au tour 1, le relecteur nomme des cas ; nous corrigeons les cas nommés ; au tour 2, il teste la classe entière de chaque cas et compare avec `main`. Les contrôles ci-dessous font ce travail avant la poussée. Le cinquième est venu le soir même : une relecture adverse des têtes amendées a trouvé 28 points, dont 10 « blocker » ou « likely comment », que les quatre premiers ne voyaient pas (les classes « entrées exportées » et « RPC typés » manquaient à l'inventaire, et rien ne comparait l'inventaire à `failing_first.md`). Ils s'ajoutent au niveau 2, têtes gelées ensuite.
@@ -160,7 +183,7 @@ Ordre d'une tranche :
 2. Écris d'abord le test de la règle et lance-le : il doit tomber. Écris ensuite le code qui le fait passer. Même ordre pour chaque chemin d'erreur (section 3) : d'abord la panne provoquée et l'assertion, puis le code qui la traite.
 3. Niveau 1 : lance `make precommit REPO=<copie> BASE=<base>`. Si un bloc hors `main` reste, ajoute le test ou retire le code. Note les blocs de `main` pour le corps.
 4. Niveau 1 : pour chaque règle, rejoue une mutation à la main, par `make handmut` (une mutation) ou par le harnais du lot (`../thalamus_local/docs/pr/round2/mutate_round2.py`, un jeu par PR, chaque test attendu vérifié contre le filtre `-run`). Jamais à la main avec `git checkout -- <fichier>` pour restaurer. Consigne « mutation → test qui tombe » dans `failing_first.md`.
-5. Niveau 2 : pour chaque règle et chaque point de revue, nomme la classe et lance `make inventory` ; une ligne par élément dans `failing_first.md`. Écris les scénarios différentiels du lot et lance `make diffmain` ; nomme chaque ligne du diff dans le corps ou corrige. Relève chaque promesse nouvelle (classe `promises`) et nomme son test. Rédige le corps (étape 6), relis-le, fais l'analyse qui reste. Puis gèle les têtes et lance le niveau 3 : `make prepr REPO=<copie> BASE=<base>` sur la tête de chaque pile, puis `make benches` une fois sur `proto` reconstruite (`make level3` enchaîne les deux sur une tête). Lis les survivants de `gremlins` (section 5) et rejoue ceux des paquets `main` par `make handmut`. Un trou trouvé pendant la chaîne va dans une liste ; la chaîne repart une fois, après la correction de toute la liste.
+5. Niveau 2 : pour chaque règle et chaque point de revue, nomme la classe et lance `make inventory` ; une ligne par élément dans `failing_first.md`. Écris les scénarios différentiels du lot et lance `make diffmain` ; nomme chaque ligne du diff dans le corps ou corrige. Relève chaque promesse nouvelle (classe `promises`) et nomme son test. Rédige le corps (étape 6), relis-le, fais l'analyse qui reste. Pèse la proportion de la vérification (section 1, « Proportion de la vérification ») et note-la dans `failing_first.md`. Puis gèle les têtes et lance le niveau 3 : `make prepr REPO=<copie> BASE=<base>` sur la tête de chaque pile, puis `make benches` une fois sur `proto` reconstruite (`make level3` enchaîne les deux sur une tête). Lis les survivants de `gremlins` (section 5) et rejoue ceux des paquets `main` par `make handmut`. Un trou trouvé pendant la chaîne va dans une liste ; la chaîne repart une fois, après la correction de toute la liste.
 6. Rédige le corps dans `../thalamus_local/docs/pr/<lot>/<id>.body.md` : quoi, pourquoi, tests, section « Failing first », et, si des lignes de `main` restent, une section `## Codecov` après `## Breaking Changes`, de même rang, qui dit « The N lines left uncovered are inevitable. … », les nomme et dit pourquoi. Pas de pied de page (décision du mainteneur du 19 octobre 2026 : ni `Co-Authored-By` dans les commits, ni ligne « Generated with » dans les corps).
 7. Pousse vers le fork. Le hook tourne. Pour un amendement, `git push --force-with-lease=<branche>:<ancienne tête>`.
 8. Ouvre la PR **en brouillon** : `gh pr create --draft --body-file …`.
