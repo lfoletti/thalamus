@@ -82,6 +82,10 @@ type listReport struct {
 	// number, among those the prefix and the cursor keep: its spelling is
 	// lost, so it is not named.
 	Unnamed int `json:"unnamed"`
+	// Vanished counts the documents of the page that could not be read as
+	// listed: deleted or renamed since the engine grouped them, or moved
+	// out of the review status the list asked for.
+	Vanished int `json:"vanished"`
 	// Cut says the list may miss documents: the engine answered as many
 	// groups as one call returns, or more than the gateway reads.
 	Cut bool `json:"cut"`
@@ -89,7 +93,7 @@ type listReport struct {
 
 func (s *Server) addListTool(srv *mcp.Server, user string) {
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
-	srv.AddTool(&mcp.Tool{Name: "th_list", Description: "Lists the documents of a brain the caller may read, without their text: id, title, nature, theme, status and date of each, in byte order of the ids. nature, theme, status and date are the metadata of the brain's convention, as each document carries them. Filters: theme, nature, status, context, written_by (metadata equal to the value; written_by is the key the gateway wrote with, th/<login>/<brain>) and prefix (ids that start with it). A page holds 50 documents unless limit says otherwise (200 at most); next is the id to pass as after for the following page. Accepted documents are listed unless review_status says otherwise; with proposed or rejected, a curator lists them all and anyone else only those they wrote. unnamed counts the documents whose id the engine sent back as a number; cut says the list may miss documents.",
+	srv.AddTool(&mcp.Tool{Name: "th_list", Description: "Lists the documents of a brain the caller may read, without their text: id, title, nature, theme, status and date of each, in byte order of the ids. nature, theme, status and date are the metadata of the brain's convention, as each document carries them. Filters: theme, nature, status, context, written_by (metadata equal to the value; written_by is the key the gateway wrote with, th/<login>/<brain>) and prefix (ids that start with it). A page holds 50 documents unless limit says otherwise (200 at most); next is the id to pass as after for the following page. Accepted documents are listed unless review_status says otherwise; with proposed or rejected, a curator lists them all and anyone else only those they wrote. unnamed counts the documents whose id the engine sent back as a number; vanished counts the documents of the page gone or changed since; cut says the list may miss documents.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"brain":         map[string]any{"type": "string"},
 			"theme":         str("metadata theme equal to this value"),
@@ -105,7 +109,9 @@ func (s *Server) addListTool(srv *mcp.Server, user string) {
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var args listArgs
 			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-				return errResult(fmt.Errorf("th_list: %w", err)), nil
+				err = fmt.Errorf("th_list: %w", err)
+				s.note(Entry{User: user, Tool: "th_list", Error: err.Error(), Denied: true})
+				return errResult(err), nil
 			}
 			return s.list(ctx, user, args), nil
 		})
@@ -131,16 +137,25 @@ func checkList(a listArgs) error {
 // list answers th_list. It is a read: the audit names the listed ids only
 // on a brain with audit_reads, and always names a refusal.
 func (s *Server) list(ctx context.Context, user string, args listArgs) *mcp.CallToolResult {
+	entry := Entry{User: user, Brain: args.Brain, Tool: "th_list"}
+	// A refusal of the gateway, before any brain, is a named line.
+	refuse := func(err error) *mcp.CallToolResult {
+		entry.Error, entry.Denied = err.Error(), true
+		s.note(entry)
+		return errResult(err)
+	}
 	// The bounds come first: an error names the brain, and a brain name
-	// past the bound would come back whole.
+	// past the bound would come back whole, and go to the audit.
 	if err := checkList(args); err != nil {
-		return errResult(fmt.Errorf("th_list: %w", err))
+		if len(args.Brain) > listValueMax {
+			entry.Brain = ""
+		}
+		return refuse(fmt.Errorf("th_list: %w", err))
 	}
 	b, err := s.brainFor(user, args.Brain, rights.Read, "th_list")
 	if err != nil {
-		return errResult(err)
+		return refuse(err)
 	}
-	entry := Entry{User: user, Brain: args.Brain, Tool: "th_list"}
 	if args.ReviewStatus == "" {
 		args.ReviewStatus = "accepted"
 	}
@@ -151,10 +166,7 @@ func (s *Server) list(ctx context.Context, user string, args listArgs) *mcp.Call
 	if access, _ := s.rights().Access(user, args.Brain); args.ReviewStatus != "accepted" && access != rights.Curate {
 		own := keys.ID(user, args.Brain)
 		if args.WrittenBy != "" && args.WrittenBy != own {
-			err := fmt.Errorf("th_list: %s lists its own %s documents only, written by %s", user, args.ReviewStatus, own)
-			entry.Error, entry.Denied = err.Error(), true
-			s.note(entry)
-			return errResult(err)
+			return refuse(fmt.Errorf("th_list: %s lists its own %s documents only, written by %s", user, args.ReviewStatus, own))
 		}
 		args.WrittenBy = own
 	}
@@ -183,11 +195,18 @@ func (s *Server) list(ctx context.Context, user string, args listArgs) *mcp.Call
 func listGroups(ctx context.Context, call brainCall, filters map[string]string) (groups []group, cut bool, err error) {
 	for limit := groupLimit; ; limit /= 4 {
 		groups, err = groupsOf(ctx, call, []string{"document_id"}, filters, limit, grpc.MaxCallRecvMsgSize(listRecvMax))
-		if status.Code(err) == codes.ResourceExhausted && limit/4 > 0 {
+		if tooLong(err) && limit/4 > 0 {
 			continue
 		}
 		return groups, len(groups) >= limit, err
 	}
+}
+
+// tooLong says the answer was past the bound the gateway reads: gRPC says
+// so in its message. A ResourceExhausted of the engine itself (a quota)
+// stays an error.
+func tooLong(err error) bool {
+	return status.Code(err) == codes.ResourceExhausted && strings.Contains(err.Error(), "received message larger than max")
 }
 
 func (s *Server) listReport(ctx context.Context, b rights.Brain, user string, args listArgs) (listReport, error) {
@@ -234,33 +253,73 @@ func (s *Server) listReport(ctx context.Context, b rights.Brain, user string, ar
 		ids = ids[:limit]
 		r.Next = ids[limit-1]
 	}
-	for _, id := range ids {
-		d, err := listedOf(ctx, call, id)
+	// The list form of knowledge_get reads listRead documents a call. A
+	// document that is gone, or no longer in the status asked, is skipped.
+	for len(ids) > 0 {
+		n := min(len(ids), listRead)
+		docs, err := listedOf(ctx, call, ids[:n])
 		if err != nil {
 			return r, err
 		}
-		r.Documents = append(r.Documents, d)
+		for _, id := range ids[:n] {
+			d, found := docs[id]
+			if !found || !d.listable(args) {
+				r.Vanished++
+				continue
+			}
+			r.Documents = append(r.Documents, d.listedDoc)
+		}
+		ids = ids[n:]
 	}
 	return r, nil
 }
 
-// listedOf reads the metadata of one document of the page. knowledge_get
-// takes no collection: the brain's row guard checks the document against
-// the key.
-func listedOf(ctx context.Context, call brainCall, id string) (listedDoc, error) {
-	result, err := call(ctx, "knowledge_get", map[string]any{"knowledge_id": id, "collection": nil})
+// listRead is the engine's bound on the ids of one knowledge_get.
+const listRead = 100
+
+// readDocument is one document of the page as knowledge_get returns it,
+// with what decides whether the caller may see it.
+type readDocument struct {
+	listedDoc
+	review, writtenBy string
+}
+
+// listable says the document is still what the list asked for: the same
+// review status (a document without one is accepted) and, when the gateway
+// set it, the same writer. th_get serves a document under review to its
+// author and the curators only; a document that changed since the engine
+// grouped it is not shown.
+func (d readDocument) listable(args listArgs) bool {
+	review := d.review
+	if review == "" {
+		review = "accepted"
+	}
+	return review == args.ReviewStatus && (args.WrittenBy == "" || d.writtenBy == args.WrittenBy)
+}
+
+// listedOf reads the title and metadata of the page's documents, by id.
+// The engine sends the text too: the answer takes the bound of the
+// aggregate. knowledge_get takes no collection: the brain's row guard
+// checks the documents against the key, and lists the others in missing.
+func listedOf(ctx context.Context, call brainCall, ids []string) (map[string]readDocument, error) {
+	result, err := call(ctx, "knowledge_get", map[string]any{"knowledge_ids": ids, "collection": nil}, grpc.MaxCallRecvMsgSize(listRecvMax))
 	if err != nil {
-		return listedDoc{}, err
+		return nil, err
 	}
 	var got struct {
-		Knowledge struct {
+		Knowledges []struct {
+			ID       string            `json:"id"`
 			Title    string            `json:"title"`
 			Metadata map[string]string `json:"metadata"`
-		} `json:"knowledge"`
+		} `json:"knowledges"`
 	}
 	if err := json.Unmarshal([]byte(result), &got); err != nil {
-		return listedDoc{}, fmt.Errorf("decode knowledge_get %s: %w", id, err)
+		return nil, fmt.Errorf("decode knowledge_get: %w", err)
 	}
-	md := got.Knowledge.Metadata
-	return listedDoc{ID: id, Title: got.Knowledge.Title, Nature: md["nature"], Theme: md["theme"], Status: md["status"], Date: md["date"]}, nil
+	out := map[string]readDocument{}
+	for _, k := range got.Knowledges {
+		md := k.Metadata
+		out[k.ID] = readDocument{listedDoc{ID: k.ID, Title: k.Title, Nature: md["nature"], Theme: md["theme"], Status: md["status"], Date: md["date"]}, md["_review_status"], md["written_by"]}
+	}
+	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -23,9 +24,10 @@ type listOut struct {
 		Status string `json:"status"`
 		Date   string `json:"date"`
 	} `json:"documents"`
-	Next    string `json:"next"`
-	Unnamed int    `json:"unnamed"`
-	Cut     bool   `json:"cut"`
+	Next     string `json:"next"`
+	Unnamed  int    `json:"unnamed"`
+	Vanished int    `json:"vanished"`
+	Cut      bool   `json:"cut"`
 }
 
 func listOf(t *testing.T, s *mcp.ClientSession, args map[string]any) listOut {
@@ -100,7 +102,8 @@ func TestListNamesTheDocumentsOfABrain(t *testing.T) {
 	}
 	// The engine groups by document only: a value it reads as a number,
 	// Infinity or NaN, it could not send back, and the whole list would
-	// fail. The metadata of the page's documents are read by knowledge_get,
+	// fail. The metadata of the page's documents are read by one
+	// knowledge_get of the list form, 100 ids at most,
 	// one call each.
 	b.brain.calls = nil
 	got = listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme", "limit": 2})
@@ -114,13 +117,13 @@ func TestListNamesTheDocumentsOfABrain(t *testing.T) {
 		if c.Name == "knowledge_get" {
 			var a map[string]any
 			_ = json.Unmarshal([]byte(c.ArgsJson), &a)
-			read = append(read, fmt.Sprint(a["knowledge_id"]))
+			read = append(read, fmt.Sprint(a["knowledge_ids"]))
 			if _, set := a["collection"]; set {
 				t.Fatalf("knowledge_get takes no collection: %s", c.ArgsJson)
 			}
 		}
 	}
-	if strings.Join(read, " ") != "note-y note-z" || got.Next != "note-z" {
+	if strings.Join(read, " ") != "[note-y note-z]" || got.Next != "note-z" {
 		t.Fatalf("documents read: %v, next %q", read, got.Next)
 	}
 }
@@ -209,9 +212,25 @@ func TestListPagesWithACursor(t *testing.T) {
 	if len(got.Documents) != 50 || got.Documents[0].ID != "doc:000" || got.Next != "doc:049" {
 		t.Fatalf("default page: %d %s", len(got.Documents), got.Next)
 	}
+	b.brain.calls = nil
 	got = listOf(t, s, map[string]any{"brain": "team/acme", "limit": 200, "after": got.Next})
 	if len(got.Documents) != 200 || got.Documents[0].ID != "doc:050" || got.Next != "doc:249" {
 		t.Fatalf("second page: %d %s %s", len(got.Documents), got.Documents[0].ID, got.Next)
+	}
+	// A page of 200 is read in two knowledge_get of 100 ids, the engine's
+	// bound for the list form.
+	var sizes []int
+	for _, c := range b.brain.calls {
+		if c.Name == "knowledge_get" {
+			var a struct {
+				IDs []string `json:"knowledge_ids"`
+			}
+			_ = json.Unmarshal([]byte(c.ArgsJson), &a)
+			sizes = append(sizes, len(a.IDs))
+		}
+	}
+	if fmt.Sprint(sizes) != "[100 100]" {
+		t.Fatalf("reads of a page of 200: %v", sizes)
 	}
 	got = listOf(t, s, map[string]any{"brain": "team/acme", "limit": 200, "after": got.Next})
 	if len(got.Documents) != 10 || got.Documents[0].ID != "doc:250" || got.Next != "" {
@@ -250,7 +269,7 @@ func TestListShowsAnAuthorItsOwnProposalsOnly(t *testing.T) {
 		sessions[u] = b.federated(t, k.Secret)
 	}
 	for _, u := range []string{"mdupont", "lfoletti", "kmlead"} {
-		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme"}); idsOfList(got) != "a-1 c-1" {
+		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme"}); idsOfList(got) != "a-1 c-1" || got.Vanished != 0 {
 			t.Fatalf("%s: %s", u, idsOfList(got))
 		}
 		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme", "review_status": "accepted", "written_by": "th/lfoletti/team/acme"}); idsOfList(got) != "c-1" {
@@ -266,7 +285,7 @@ func TestListShowsAnAuthorItsOwnProposalsOnly(t *testing.T) {
 		{"lfoletti", "rejected", "r-2"},
 	} {
 		b.brain.calls = nil
-		if got := listOf(t, sessions[c.user], map[string]any{"brain": "team/acme", "review_status": c.status}); idsOfList(got) != c.want {
+		if got := listOf(t, sessions[c.user], map[string]any{"brain": "team/acme", "review_status": c.status}); idsOfList(got) != c.want || got.Vanished != 0 {
 			t.Fatalf("%s %s: %s", c.user, c.status, idsOfList(got))
 		}
 		filters, _ := b.brain.named("aggregate_metadata")["filters"].(map[string]any)
@@ -346,12 +365,19 @@ func TestListRefusals(t *testing.T) {
 		{map[string]any{"brain": "team/acme", "status": long}, "status is longer than 256 bytes"},
 		{map[string]any{"brain": "team/acme", "context": long}, "context is longer than 256 bytes"},
 		{map[string]any{"brain": "team/acme", "written_by": long}, "written_by is longer than 256 bytes"},
-		{map[string]any{"brain": "team/acme", "limit": "ten"}, "th_list:"},
+		{map[string]any{"brain": "team/acme", "limit": "ten"}, "cannot unmarshal"},
 	} {
 		b.brain.calls = nil
 		res := mustCall(t, s, "th_list", c.args)
 		if !res.IsError || !strings.Contains(text(res), c.want) || len(b.brain.calls) != 0 || strings.Contains(text(res), long) {
 			t.Fatalf("%v: %s %+v", c.args, text(res), b.brain.calls)
+		}
+		// Each refusal of the gateway leaves a named line, without the
+		// value past the bound.
+		raw, _ := os.ReadFile(b.audit)
+		lines := b.auditLines(t)
+		if last := lines[len(lines)-1]; last["tool"] != "th_list" || last["ok"] != false || !strings.Contains(fmt.Sprint(last["error"]), c.want) || strings.Contains(string(raw), long) {
+			t.Fatalf("%v: audit %+v", c.args, last)
 		}
 	}
 	// At the bounds, the call goes through.
@@ -415,7 +441,7 @@ func TestListIsAReadAndAuditsItsFailures(t *testing.T) {
 		{"aggregate_metadata", "", "brain says no to aggregate_metadata"},
 		{"", "aggregate_metadata", "decode aggregate_metadata"},
 		{"knowledge_get", "", "brain says no to knowledge_get"},
-		{"", "knowledge_get", "decode knowledge_get a-1"},
+		{"", "knowledge_get", "decode knowledge_get"},
 	} {
 		b2.brain.failTool, b2.brain.badTool = c.fail, c.bad
 		res := mustCall(t, s2, "th_list", map[string]any{"brain": "team/acme"})
@@ -533,5 +559,102 @@ func TestAnIDThatReadsAsANumberIsRefused(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"brain": "team/acme", "document_id": "NaN", "content": "A text."})
 	if status, out := b.rest(t, http.MethodPost, "/v1/add", k.Secret, string(body)); status != http.StatusBadRequest || !strings.Contains(out, "reads as a number") {
 		t.Fatalf("REST: %d %s", status, out)
+	}
+}
+
+// A document the page names may be gone by the time it is read: deleted,
+// renamed, or moved out of the review status the list asked for. The read
+// skips it and counts it in vanished; a non-curator never sees the title
+// or the metadata of a document that became another's proposal, as th_get
+// would not serve it.
+func TestListSkipsWhatVanished(t *testing.T) {
+	b := conventionBench(t)
+	withCurator(t, b)
+	b.brain.rows = []map[string]string{
+		{"document_id": "a-1"}, {"document_id": "gone-1"}, {"document_id": "moved-1"},
+		{"document_id": "p-1", "_review_status": "proposed", "written_by": "th/mdupont/team/acme"},
+		{"document_id": "p-2", "_review_status": "proposed", "written_by": "th/mdupont/team/acme"},
+	}
+	b.brain.docs = map[string]map[string]any{
+		// No status: accepted.
+		"a-1": {"id": "a-1", "title": "A one", "metadata": map[string]any{}},
+		// Proposed again by someone else since the aggregate.
+		"moved-1": {"id": "moved-1", "title": "Secret title", "metadata": map[string]any{"_review_status": "proposed", "written_by": "th/lfoletti/team/acme", "theme": "hidden"}},
+		"p-1":     {"id": "p-1", "title": "P one", "metadata": map[string]any{"_review_status": "proposed", "written_by": "th/mdupont/team/acme"}},
+		// Accepted since the aggregate: no longer a proposal.
+		"p-2": {"id": "p-2", "title": "P two", "metadata": map[string]any{"_review_status": "accepted", "written_by": "th/mdupont/team/acme"}},
+	}
+	sessions := map[string]*mcp.ClientSession{}
+	for u, a := range map[string]rights.Access{"mdupont": rights.Write, "kmlead": rights.Curate} {
+		k, _ := keys.Issue(b.keysFile, u, "team/acme", "team-acme", a)
+		sessions[u] = b.federated(t, k.Secret)
+	}
+	for _, u := range []string{"mdupont", "kmlead"} {
+		got := listOf(t, sessions[u], map[string]any{"brain": "team/acme"})
+		res := mustCall(t, sessions[u], "th_list", map[string]any{"brain": "team/acme"})
+		if idsOfList(got) != "a-1" || got.Vanished != 2 || strings.Contains(text(res), "Secret title") || strings.Contains(text(res), "hidden") {
+			t.Fatalf("%s: %s", u, text(res))
+		}
+	}
+	if got := listOf(t, sessions["mdupont"], map[string]any{"brain": "team/acme", "review_status": "proposed"}); idsOfList(got) != "p-1" || got.Vanished != 1 {
+		t.Fatalf("mdupont proposed: %+v", got)
+	}
+	// A proposal whose written_by is not the author's key is not served to
+	// the author, whatever the engine's filter let through.
+	b.brain.docs["p-1"] = map[string]any{"id": "p-1", "title": "P one", "metadata": map[string]any{"_review_status": "proposed", "written_by": "th/lfoletti/team/acme"}}
+	if got := listOf(t, sessions["mdupont"], map[string]any{"brain": "team/acme", "review_status": "proposed"}); idsOfList(got) != "" || got.Vanished != 2 {
+		t.Fatalf("mdupont, another's proposal: %+v", got)
+	}
+	if got := listOf(t, sessions["kmlead"], map[string]any{"brain": "team/acme", "review_status": "proposed"}); idsOfList(got) != "p-1" || got.Vanished != 1 {
+		t.Fatalf("curator proposed: %+v", got)
+	}
+}
+
+// A document's text comes with its metadata: the read of a page takes the
+// same bound as the aggregate, past the 4 MiB of a gRPC client.
+func TestListReadsALongDocument(t *testing.T) {
+	b := conventionBench(t)
+	b.brain.rows = []map[string]string{{"document_id": "big-1"}}
+	b.brain.docs = map[string]map[string]any{"big-1": {"id": "big-1", "title": "Big", "content": strings.Repeat("x", 5<<20)}}
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	if got := listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme"}); idsOfList(got) != "big-1" || got.Documents[0].Title != "Big" {
+		t.Fatalf("list: %+v", got)
+	}
+}
+
+// ResourceExhausted for another cause than the size of the answer (a quota
+// of the engine) is an error, not a cut list.
+func TestListTellsAQuotaFromALongAnswer(t *testing.T) {
+	b := conventionBench(t)
+	b.brain.rowDocs = true
+	b.brain.rows = []map[string]string{{"document_id": "a-1"}}
+	b.brain.exhausted = "quota of the key exceeded"
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	b.brain.calls = nil
+	res := mustCall(t, b.federated(t, k.Secret), "th_list", map[string]any{"brain": "team/acme"})
+	if !res.IsError || !strings.Contains(text(res), "quota of the key exceeded") || len(b.brain.calls) != 1 {
+		t.Fatalf("quota: %s, %d calls", text(res), len(b.brain.calls))
+	}
+}
+
+// Past the bound of one aggregate, the engine keeps the groups with the
+// most chunks: prefix and after then filter at the gateway what is left,
+// so the small documents of a very large brain cannot be reached, and a
+// page moves when the counts change. C13 (P2) of the alignment: a cursor
+// in the engine. This test shows the limit; it runs once C13 lands.
+func TestListReachesEveryDocumentPastTheBound(t *testing.T) {
+	t.Skip("C13: past the bound, the small documents of a very large brain are out of reach")
+	b := conventionBench(t)
+	b.brain.rowDocs, b.brain.byCount = true, true
+	b.brain.rows = []map[string]string{
+		{"document_id": "big-1"}, {"document_id": "big-1"}, {"document_id": "big-1"},
+		{"document_id": "big-2"}, {"document_id": "big-2"},
+		{"document_id": "small-1"},
+	}
+	defer func(n int) { groupLimit = n }(groupLimit)
+	groupLimit = 2
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	if got := listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme", "prefix": "small-"}); idsOfList(got) != "small-1" {
+		t.Fatalf("small-1 out of reach: %+v", got)
 	}
 }

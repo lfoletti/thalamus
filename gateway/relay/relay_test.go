@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,6 +69,12 @@ type brain struct {
 	numeric bool
 	// badID is a knowledge_get id answered with text that is not JSON.
 	badID string
+	// exhausted makes aggregate_metadata answer ResourceExhausted with this
+	// message, as an engine out of a quota would.
+	exhausted string
+	// byCount answers aggregate_metadata's groups by count, the largest
+	// first, as the engine orders them before its limit.
+	byCount bool
 	// rowDocs serves knowledge_get from rows: the first row of a document
 	// gives its title and metadata.
 	rowDocs bool
@@ -221,6 +228,9 @@ func (b *brain) CallTool(ctx context.Context, req *rpcv1.CallToolRequest) (*rpcv
 			Limit int `json:"limit"`
 		}
 		_ = json.Unmarshal([]byte(req.GetArgsJson()), &lim)
+		if b.exhausted != "" {
+			return nil, status.Error(codes.ResourceExhausted, b.exhausted)
+		}
 		if b.failGroup != "" && len(agg.GroupBy) > 0 && agg.GroupBy[0] == b.failGroup {
 			return nil, errors.New("brain says no to the groups of " + b.failGroup)
 		}
@@ -261,6 +271,9 @@ func (b *brain) CallTool(ctx context.Context, req *rpcv1.CallToolRequest) (*rpcv
 			}
 			counts[sig]++
 		}
+		if b.byCount {
+			sort.SliceStable(order, func(i, j int) bool { return counts[order[i]] > counts[order[j]] })
+		}
 		groups := []map[string]any{}
 		for i, sig := range order {
 			if lim.Limit > 0 && i >= lim.Limit {
@@ -288,9 +301,44 @@ func (b *brain) CallTool(ctx context.Context, req *rpcv1.CallToolRequest) (*rpcv
 	}
 	if req.GetName() == "knowledge_get" {
 		var get struct {
-			KnowledgeID string `json:"knowledge_id"`
+			KnowledgeID  string   `json:"knowledge_id"`
+			KnowledgeIDs []string `json:"knowledge_ids"`
 		}
 		_ = json.Unmarshal([]byte(req.GetArgsJson()), &get)
+		// The list form answers the documents found, in the order asked,
+		// and lists the others in missing.
+		if get.KnowledgeIDs != nil {
+			if slices.Contains(get.KnowledgeIDs, b.badID) && b.badID != "" {
+				return &rpcv1.CallToolResponse{ResultJson: "not json"}, nil
+			}
+			found, missing := []map[string]any{}, []string{}
+			for _, id := range get.KnowledgeIDs {
+				if d, ok := b.docs[id]; ok {
+					found = append(found, d)
+					continue
+				}
+				var row map[string]string
+				for _, r := range b.rows {
+					if b.rowDocs && r["document_id"] == id {
+						row = r
+						break
+					}
+				}
+				if row == nil {
+					missing = append(missing, id)
+					continue
+				}
+				md := map[string]string{}
+				for k, v := range row {
+					if k != "title" && k != "document_id" {
+						md[k] = v
+					}
+				}
+				found = append(found, map[string]any{"id": id, "title": row["title"], "content": "the text of " + id, "metadata": md})
+			}
+			out, _ := json.Marshal(map[string]any{"knowledges": found, "missing": missing})
+			return &rpcv1.CallToolResponse{ResultJson: string(out)}, nil
+		}
 		if get.KnowledgeID == b.badID && b.badID != "" {
 			return &rpcv1.CallToolResponse{ResultJson: "not json"}, nil
 		}

@@ -222,6 +222,18 @@ if printf '%s' "$lst" | grep -q 'rehearsal-2' && ! printf '%s' "$lst" | grep -q 
 lst=$(mcp "$MD" "" th_list '{"brain":"team/review","review_status":"proposed"}')
 if printf '%s' "$lst" | grep -q 'rehearsal-3' && ! printf '%s' "$lst" | grep -q 'rehearsal-2'; then ok "mdupont lists its own proposal rehearsal-3 only"; else ko "th_list own proposals mdupont" "$lst"; fi
 check "lfoletti (writer): th_list of mdupont's proposals refused" denied "$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed","written_by":"th/mdupont/team/review"}')"
+# The curator rejects both: each author lists its own rejected proposal,
+# not the other's.
+for d in rehearsal-2 rehearsal-3; do
+  rev=$(mcp "$KMR" "" th_review "{\"brain\":\"team/review\",\"knowledge_id\":\"$d\",\"decision\":\"rejected\"}")
+  printf '%s' "$rev" | grep -q isError && ko "reject $d" "$rev" || ok "the curator rejects $d"
+done
+lst=$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"rejected"}')
+if printf '%s' "$lst" | grep -q 'rehearsal-2' && ! printf '%s' "$lst" | grep -q 'rehearsal-3'; then ok "lfoletti lists its own rejected rehearsal-2 only"; else ko "th_list own rejected" "$lst"; fi
+lst=$(mcp "$MD" "" th_list '{"brain":"team/review","review_status":"rejected"}')
+if printf '%s' "$lst" | grep -q 'rehearsal-3' && ! printf '%s' "$lst" | grep -q 'rehearsal-2'; then ok "mdupont lists its own rejected rehearsal-3 only"; else ko "th_list own rejected mdupont" "$lst"; fi
+lst=$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed"}')
+if printf '%s' "$lst" | grep -q '"documents\\":\[\]'; then ok "lfoletti has no proposal left"; else ko "th_list no proposal left" "$lst"; fi
 
 # The client: the plugin's hook asks th_recall with the user's key and
 # hands the extracts to Claude Code; a prompt too short asks nothing.
@@ -401,7 +413,7 @@ grep -q '"user":"lfoletti".*"tool":"graph_statistics","ok":false,"error":.*Permi
 grep -q '"user":"kmlead".*"brain":"org/secrets".*"knowledge_id":"secret-doc"' "$A" && ok "kmlead's save audited on org/secrets" || ko "kmlead audit line" "$(grep kmlead "$A")"
 grep -q '"user":"kmlead".*"brain":"team/review","tool":"th_review","ids":{"decision":"accepted","knowledge_id":"spec-3"},"ok":true' "$A" && ok "the review is audited with its decision" || ko "th_review audit line" "$(grep th_review "$A")"
 sum=$("$GW" audit "$A")
-if printf '%s' "$sum" | grep -q '^  [0-9-]*  team/acme  [0-9]* calls, [0-9]* failed, counted$' && printf '%s' "$sum" | grep -q '^  kmlead  th_review  team/review  1$' && printf '%s' "$sum" | grep -q 'graph_statistics  .*PermissionDenied'; then ok "th-gateway audit sums up the audit file"; else ko "audit summary" "$sum"; fi
+if printf '%s' "$sum" | grep -q '^  [0-9-]*  team/acme  [0-9]* calls, [0-9]* failed, counted$' && printf '%s' "$sum" | grep -q '^  kmlead  th_review  team/review  3$' && printf '%s' "$sum" | grep -q 'graph_statistics  .*PermissionDenied'; then ok "th-gateway audit sums up the audit file"; else ko "audit summary" "$sum"; fi
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
