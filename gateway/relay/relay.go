@@ -25,6 +25,7 @@ import (
 
 	"github.com/lfoletti/thalamus/gateway/identity"
 	"github.com/lfoletti/thalamus/gateway/keys"
+	"github.com/lfoletti/thalamus/gateway/lastuse"
 	"github.com/lfoletti/thalamus/gateway/rights"
 )
 
@@ -35,6 +36,8 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[string]*mcp.Server
+	// Who opened each MCP session, by session id: endpoint and user.
+	openers map[string]string
 	// The verifier of the identity block, rebuilt when the block changes.
 	idp    *identity.Verifier
 	idpFor rights.Identity // by secret: one MCP server per key, with the brain's tools
@@ -44,11 +47,21 @@ type Server struct {
 	coldMu sync.Mutex
 	cold   map[string]time.Time
 	now    func() time.Time
+
+	// The day of each user's last call, when the rights name a file for it.
+	last lastuse.Recorder
+}
+
+// used keeps the day of the user's call, on the gateway (no brain) or on a
+// brain. The record is a convenience of the page of the keys: a failure to
+// write it never refuses a call.
+func (s *Server) used(user, brain string) {
+	_ = s.last.Note(s.rights().LastUse, user, brain, s.now())
 }
 
 // New makes a relay for the brains of r, auditing to a.
 func New(src *rights.Source, a *Audit) *Server {
-	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, cold: map[string]time.Time{}, now: time.Now}
+	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, openers: map[string]string{}, cold: map[string]time.Time{}, now: time.Now}
 }
 
 // rights is the rights file as of now: the source reads it again when it
@@ -79,69 +92,129 @@ func (s *Server) Handler() http.Handler {
 		if r.URL.Path == "/mcp" {
 			admit = s.admitFederated
 		}
-		srv, status, err := admit(r)
+		srv, user, status, err := admit(r)
 		if err != nil {
 			http.Error(w, err.Error(), status)
 			return
+		}
+		// A session answers its opener only: its MCP server was built for
+		// one user, on one endpoint, and the SDK finds it by the session id
+		// alone.
+		who, sid := r.URL.Path+"\x00"+user, r.Header.Get("Mcp-Session-Id")
+		if opener, known := s.opener(sid); known && opener != who {
+			http.Error(w, "refused: this session was opened by another caller", http.StatusForbidden)
+			return
+		}
+		switch {
+		case sid == "":
+			// The opener is kept before the answer leaves: the id is no
+			// one's to use before it has an opener.
+			w = &opening{ResponseWriter: w, keep: func(opened string) { s.setOpener(opened, who) }}
+		case r.Method == http.MethodDelete:
+			s.setOpener(sid, "")
 		}
 		streamable.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, srv)))
 	})
 }
 
+// opener says who opened a session, by endpoint and user.
+func (s *Server) opener(sid string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	who, known := s.openers[sid]
+	return who, known
+}
+
+// setOpener keeps who opened a session; no one, and the session is forgotten.
+func (s *Server) setOpener(sid, who string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if who == "" {
+		delete(s.openers, sid)
+		return
+	}
+	s.openers[sid] = who
+}
+
+// opening is the answer to a request that came without a session: when its
+// headers leave, it hands the session id they carry, if any, to keep.
+type opening struct {
+	http.ResponseWriter
+	keep func(sid string)
+	done bool
+}
+
+func (o *opening) note() {
+	if sid := o.Header().Get("Mcp-Session-Id"); !o.done && sid != "" {
+		o.keep(sid)
+	}
+	o.done = true
+}
+
+func (o *opening) WriteHeader(status int) { o.note(); o.ResponseWriter.WriteHeader(status) }
+
+func (o *opening) Write(p []byte) (int, error) { o.note(); return o.ResponseWriter.Write(p) }
+
+// Unwrap lets the SDK reach the flusher of the writer below.
+func (o *opening) Unwrap() http.ResponseWriter { return o.ResponseWriter }
+
 // admit checks the request before anything reaches the brain: the brain is
 // declared, the bearer is a key the gateway issued for this brain, and its
-// holder still has the right. It returns the MCP server for that key.
-func (s *Server) admit(r *http.Request) (*mcp.Server, int, error) {
+// holder still has the right. It returns the MCP server for that key, and
+// the user.
+func (s *Server) admit(r *http.Request) (*mcp.Server, string, int, error) {
 	name := strings.TrimPrefix(r.URL.Path, "/mcp/")
 	brain, ok := s.rights().Brains[name]
 	if !ok || name == r.URL.Path {
-		return nil, http.StatusNotFound, fmt.Errorf("unknown brain %q", name)
+		return nil, "", http.StatusNotFound, fmt.Errorf("unknown brain %q", name)
 	}
 	if len(brain.Curators) > 0 {
 		// The review circuit lives in the gateway; the engine's raw tools
 		// would let a writer's key accept, publish, replace or delete.
-		return nil, http.StatusForbidden, fmt.Errorf("brain %s has a review circuit: it is served through /mcp only", name)
+		return nil, "", http.StatusForbidden, fmt.Errorf("brain %s has a review circuit: it is served through /mcp only", name)
 	}
 	if brain.Convention != nil {
 		// The engine's raw tools would write past the convention.
-		return nil, http.StatusForbidden, fmt.Errorf("brain %s has a convention: it is served through /mcp only", name)
+		return nil, "", http.StatusForbidden, fmt.Errorf("brain %s has a convention: it is served through /mcp only", name)
 	}
 	if brain.ExcerptWords > 0 {
 		// The engine's raw tools would serve a source document whole.
-		return nil, http.StatusForbidden, fmt.Errorf("brain %s is served in excerpts: it is served through /mcp only", name)
+		return nil, "", http.StatusForbidden, fmt.Errorf("brain %s is served in excerpts: it is served through /mcp only", name)
 	}
 	secret, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !found || secret == "" {
-		return nil, http.StatusUnauthorized, fmt.Errorf("a key issued by the gateway is required")
+		return nil, "", http.StatusUnauthorized, fmt.Errorf("a key issued by the gateway is required")
 	}
 	user, keyBrain, err := keys.Holder(brain.KeysFile, secret)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown key") || strings.Contains(err.Error(), "not issued") {
-			return nil, http.StatusUnauthorized, fmt.Errorf("refused: %w", err)
+			return nil, "", http.StatusUnauthorized, fmt.Errorf("refused: %w", err)
 		}
-		return nil, http.StatusInternalServerError, fmt.Errorf("key file of %s: %w", name, err)
+		return nil, "", http.StatusInternalServerError, fmt.Errorf("key file of %s: %w", name, err)
 	}
 	if keyBrain != name {
-		return nil, http.StatusForbidden, fmt.Errorf("the key of %s was issued for %s, not %s", user, keyBrain, name)
+		return nil, "", http.StatusForbidden, fmt.Errorf("the key of %s was issued for %s, not %s", user, keyBrain, name)
 	}
 	access, _ := s.rights().Access(user, name)
 	if !access.AllowsRead() {
-		return nil, http.StatusForbidden, fmt.Errorf("%s no longer has access to %s", user, name)
+		return nil, "", http.StatusForbidden, fmt.Errorf("%s no longer has access to %s", user, name)
 	}
+	s.used(user, "")
+	s.used(user, name)
 	s.mu.Lock()
 	srv, cached := s.sessions[secret]
 	s.mu.Unlock()
 	if cached {
-		return srv, 0, nil
+		return srv, user, 0, nil
 	}
 	srv, err = s.serverFor(r.Context(), name, brain, user, keys.ID(user, name), secret)
 	if err != nil {
-		return nil, http.StatusBadGateway, fmt.Errorf("brain %s: %w", name, err)
+		return nil, "", http.StatusBadGateway, fmt.Errorf("brain %s: %w", name, err)
 	}
 	s.mu.Lock()
 	s.sessions[secret] = srv
 	s.mu.Unlock()
-	return srv, 0, nil
+	return srv, user, 0, nil
 }
 
 // serverFor builds the MCP server of one key: the brain's tools, each

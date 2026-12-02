@@ -41,15 +41,28 @@ const (
 // every brain, in the passages and in the pyramid.
 const maxVariants = 4
 
-// holderOf finds the caller behind a bearer, looking through the key files
-// of every brain, and refuses a caller with no right left.
+// holderOf finds the caller behind a bearer, in the personal keys then in
+// the key files of every brain, and refuses a caller with no right left.
 func (s *Server) holderOf(r *http.Request) (string, int, error) {
 	secret, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !found || secret == "" {
 		return "", http.StatusUnauthorized, errors.New("a key issued by the gateway is required")
 	}
 	user := ""
+	// The personal key first: it is the gateway's own, and the user's keys
+	// on the brains stay behind it. A key of a brain still opens, for the
+	// posts that hold one.
+	if path := s.rights().PersonalKeys; path != "" {
+		u, err := keys.PersonalHolder(path, secret)
+		if err != nil && !errors.Is(err, keys.ErrUnknownKey) {
+			return "", http.StatusInternalServerError, fmt.Errorf("personal keys: %w", err)
+		}
+		user = u
+	}
 	for _, name := range sortedBrains(s.rights()) {
+		if user != "" {
+			break
+		}
 		u, _, err := keys.Holder(s.rights().Brains[name].KeysFile, secret)
 		if err == nil {
 			user = u
@@ -65,27 +78,28 @@ func (s *Server) holderOf(r *http.Request) (string, int, error) {
 	if len(s.rights().BrainsOf(user)) == 0 {
 		return "", http.StatusForbidden, fmt.Errorf("%s no longer has access to any brain", user)
 	}
+	s.used(user, "")
 	return user, 0, nil
 }
 
 // admitFederated serves the federated MCP server of the caller, one per key.
-func (s *Server) admitFederated(r *http.Request) (*mcp.Server, int, error) {
+func (s *Server) admitFederated(r *http.Request) (*mcp.Server, string, int, error) {
 	user, status, err := s.holderOf(r)
 	if err != nil {
-		return nil, status, err
+		return nil, "", status, err
 	}
 	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	s.mu.Lock()
 	srv, cached := s.sessions["federated:"+secret]
 	s.mu.Unlock()
 	if cached {
-		return srv, 0, nil
+		return srv, user, 0, nil
 	}
 	srv = s.federatedServer(user)
 	s.mu.Lock()
 	s.sessions["federated:"+secret] = srv
 	s.mu.Unlock()
-	return srv, 0, nil
+	return srv, user, 0, nil
 }
 
 // brainsOf lists the brains the user may read, with the access and whether
@@ -495,6 +509,7 @@ func (s *Server) brainCaller(b rights.Brain, user, name string) (call brainCall,
 			return "", err
 		}
 		s.warm(name)
+		s.used(user, name)
 		return resp.GetResultJson(), nil
 	}
 	return call, func() { _ = conn.Close() }, nil
