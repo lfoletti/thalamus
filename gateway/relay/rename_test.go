@@ -212,6 +212,25 @@ func TestRenameWithoutAConvention(t *testing.T) {
 	}
 }
 
+// th_rename refuses a new_id that reads as a number, as th_add does: the
+// engine would group it as a number, and Infinity or NaN would fail
+// th_list, th_themes and th_pending for the whole brain.
+func TestRenameRefusesAnIDThatReadsAsANumber(t *testing.T) {
+	b := start(t)
+	withCurator(t, b)
+	b.brain.missing = true
+	b.brain.docs = map[string]map[string]any{"d-1": {"id": "d-1", "content": "Text."}}
+	kc, _ := keys.Issue(b.keysFile, "kmlead", "team/acme", "team-acme", rights.Curate)
+	s := b.federated(t, kc.Secret)
+	for _, id := range []string{"NaN", "Infinity", "-inf", "2026"} {
+		b.brain.calls = nil
+		res := mustCall(t, s, "th_rename", map[string]any{"brain": "team/acme", "knowledge_id": "d-1", "new_id": id})
+		if !res.IsError || !strings.Contains(text(res), "reads as a number") || len(b.brain.calls) != 0 {
+			t.Fatalf("%s: %s %+v", id, text(res), b.brain.calls)
+		}
+	}
+}
+
 // th_get serves a renamed document under a former id, with renamed_from,
 // under the same rules; an id no document had is not found, and a failed
 // read of the former ids says so.

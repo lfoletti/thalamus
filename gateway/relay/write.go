@@ -171,12 +171,8 @@ func (s *Server) write(ctx context.Context, user string, args addArgs) (*mcp.Cal
 		s.note(Entry{User: user, Brain: args.Brain, Tool: "th_add", IDs: map[string]any{"document_id": args.DocumentID}, Error: err.Error(), Denied: denied})
 		return errResult(fmt.Errorf("th_add: %w", err)), err
 	}
-	// The engine groups an id that reads as a number as a number: th_list,
-	// th_pending and th_themes lose its spelling, and Infinity or NaN,
-	// which the engine cannot send back, would fail them for the whole
-	// brain.
-	if _, err := strconv.ParseFloat(args.DocumentID, 64); err == nil {
-		return refused(&writeRefusal{fmt.Sprintf("document_id %q reads as a number: name the document with a word", args.DocumentID), http.StatusBadRequest}, false)
+	if err := numericID("document_id", args.DocumentID); err != nil {
+		return refused(&writeRefusal{err.Error(), http.StatusBadRequest}, false)
 	}
 	exists := false
 	var stored map[string]string
@@ -240,6 +236,17 @@ func (s *Server) write(ctx context.Context, user string, args addArgs) (*mcp.Cal
 		res.Content = append(res.Content, &mcp.TextContent{Text: note})
 	}
 	return res, nil
+}
+
+// numericID refuses an id that reads as a number. The engine groups it as
+// a number: th_list, th_pending and th_themes lose its spelling, and
+// Infinity or NaN, which the engine cannot send back, would fail them for
+// the whole brain. th_add and th_rename both check it.
+func numericID(field, id string) error {
+	if _, err := strconv.ParseFloat(id, 64); err == nil {
+		return fmt.Errorf("%s %q reads as a number: name the document with a word", field, id)
+	}
+	return nil
 }
 
 // writeRefusal is a write refused for the caller's right over the
