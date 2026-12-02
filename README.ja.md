@@ -224,6 +224,7 @@ docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus
 - Claude Code の中のブレイン：`/brains` はブレインのダイアログを開き、各ブレインが応答するかどうかを示します。Enter で、ブレインを自動リコールに対してオンまたはオフにします。引数なしの `/th-recall` はチェックリストで尋ねます。プロジェクトの `CLAUDE.md` は、`th_add` が書き込むブレインを指定します。
 - ゲートウェイ経由のエンジンのグラフツール：`th_find_nodes`、`th_get_nodes`、`th_expand_graph`、`th_search_paths`、`th_search_chunks_by_entities`。呼び出し元のキーに限定されます。
 - ブレインごとの規約：`rights.yaml` が性質、テーマの初期リスト、日付付きの性質を宣言します。`th_add` は書き込み時に性質、日付、id、ほぼ同一のコピーを確認します。テーマはその場で増やせます。キュレーターが `theme:<subject>` ドキュメントで宣言し、テーマが未知のドキュメントは提案とともに未分類のテーマに置かれます。`th_themes` はテーマ、提案、候補を報告し、`th_retheme` は受け入れた提案のドキュメントを移動し、`th_rename` はドキュメントに新しい id を付けます。`th_get` は以前の id でもそのドキュメントを返します。
+- ブレインの一覧：`th_list` は、呼び出し元が読めるドキュメントの id、タイトル、性質、テーマ、状態、日付を本文なしで返します。フィルターとページ送りがあり、レビュー中のドキュメントは、その作成者とキュレーターにのみ表示されます。
 - リリース：macOS と Linux 用の `th-gateway`、`th-hook`、プラグイン、拡張機能のアーカイブ、Docker イメージ `ghcr.io/lfoletti/thalamus`、そして `go install`。[リリース](https://github.com/lfoletti/thalamus/releases)を参照してください。
 
 **CortexDB とともに**

@@ -102,6 +102,9 @@ func (s *Server) rename(ctx context.Context, user string, args renameArgs) *mcp.
 	if strings.ContainsFunc(old+id, unicode.IsSpace) {
 		return fail(errors.New("knowledge_id and new_id are ids without spaces"))
 	}
+	if err := numericID("new_id", id); err != nil {
+		return fail(err)
+	}
 	// A theme document declares its theme by its id.
 	if strings.HasPrefix(old, convention.ThemePrefix) || strings.HasPrefix(id, convention.ThemePrefix) {
 		return fail(fmt.Errorf("%s declares a theme by its id: it is not renamed", convention.ThemePrefix+"<subject>"))

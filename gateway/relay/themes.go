@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc"
 
 	"github.com/lfoletti/thalamus/gateway/convention"
 	"github.com/lfoletti/thalamus/gateway/rights"
@@ -58,11 +59,20 @@ func (g group) key(k string) string {
 var groupLimit = 100000
 
 func (s *Server) groups(ctx context.Context, b rights.Brain, user, name string, by []string, filters map[string]string) ([]group, error) {
-	req := map[string]any{"type": "group_by", "group_by": by, "limit": groupLimit}
+	call := func(ctx context.Context, tool string, req map[string]any, _ ...grpc.CallOption) (string, error) {
+		return s.callBrain(ctx, b, user, name, tool, req)
+	}
+	return groupsOf(ctx, call, by, filters, groupLimit)
+}
+
+// groupsOf asks one aggregate_metadata on an open connection, for limit
+// groups at most.
+func groupsOf(ctx context.Context, call brainCall, by []string, filters map[string]string, limit int, opts ...grpc.CallOption) ([]group, error) {
+	req := map[string]any{"type": "group_by", "group_by": by, "limit": limit}
 	if filters != nil {
 		req["filters"] = filters
 	}
-	result, err := s.callBrain(ctx, b, user, name, "aggregate_metadata", req)
+	result, err := call(ctx, "aggregate_metadata", req, opts...)
 	if err != nil {
 		return nil, err
 	}
