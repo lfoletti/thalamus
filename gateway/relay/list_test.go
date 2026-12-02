@@ -3,6 +3,7 @@ package relay
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -54,11 +55,15 @@ func listRows() []map[string]string {
 		{"document_id": "rule:tests:b", "title": "Tests B", "nature": "rule", "theme": "tests", "status": "current", "date": "2026-11-30"},
 		// A chunk of the same document that says otherwise is another group.
 		{"document_id": "rule:tests:b", "title": "Tests B, an older chunk", "nature": "rule", "theme": "tests", "status": "current", "date": "2026-11-29"},
-		{"document_id": "pitfall:git:a", "title": "Git A", "nature": "pitfall", "theme": "git", "status": "replaced", "date": "2026-10-01", "context": "atelier"},
+		{"document_id": "pitfall:git:a", "title": "Git A", "nature": "pitfall", "theme": "git", "status": "replaced", "date": "2026-10-01", "context": "atelier", "written_by": "th/kmlead/team/acme"},
 		{"document_id": "theme:git", "declares_theme": "git", "title": "Theme git"},
 		{"document_id": "rule:git:c", "title": "Git C", "nature": "rule", "theme": "git", "status": "current"},
+		// An id that reads as a number, in two chunks that say otherwise.
 		{"document_id": "2026", "theme": "git"},
-		{"document_id": "note-z"},
+		{"document_id": "2026", "theme": "ops"},
+		// Titles the engine would read as numbers it cannot send back.
+		{"document_id": "note-z", "title": "Infinity"},
+		{"document_id": "note-y", "title": "NaN", "date": "-Inf"},
 	}
 }
 
@@ -70,17 +75,20 @@ func listRows() []map[string]string {
 // sends back as a number lost its spelling: it is counted, not named.
 func TestListNamesTheDocumentsOfABrain(t *testing.T) {
 	b := conventionBench(t)
-	b.brain.numeric = true
+	b.brain.numeric, b.brain.rowDocs = true, true
 	b.brain.rows = listRows()
 	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
 	got := listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme"})
-	if idsOfList(got) != "note-z pitfall:git:a rule:git:c rule:tests:b theme:git" || got.Unnamed != 1 || got.Next != "" || got.Cut || got.Brain != "team/acme" {
+	if idsOfList(got) != "note-y note-z pitfall:git:a rule:git:c rule:tests:b theme:git" || got.Unnamed != 1 || got.Next != "" || got.Cut || got.Brain != "team/acme" {
 		t.Fatalf("list: %+v", got)
 	}
-	if b := got.Documents[3]; b.Title != "Tests B" || b.Date != "2026-11-30" {
-		t.Fatalf("rule:tests:b keeps its first group: %+v", b)
+	if b := got.Documents[4]; b.Title != "Tests B" || b.Date != "2026-11-30" {
+		t.Fatalf("rule:tests:b as the document says: %+v", b)
 	}
-	d := got.Documents[1]
+	if y, z := got.Documents[0], got.Documents[1]; y.Title != "NaN" || y.Date != "-Inf" || z.Title != "Infinity" {
+		t.Fatalf("a title or a date that reads as a number: %+v %+v", y, z)
+	}
+	d := got.Documents[2]
 	if d.Title != "Git A" || d.Nature != "pitfall" || d.Theme != "git" || d.Status != "replaced" || d.Date != "2026-10-01" {
 		t.Fatalf("pitfall:git:a: %+v", d)
 	}
@@ -90,10 +98,55 @@ func TestListNamesTheDocumentsOfABrain(t *testing.T) {
 			t.Fatalf("the list carries %s: %s", c, text(res))
 		}
 	}
+	// The engine groups by document only: a value it reads as a number,
+	// Infinity or NaN, it could not send back, and the whole list would
+	// fail. The metadata of the page's documents are read by knowledge_get,
+	// one call each.
+	b.brain.calls = nil
+	got = listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme", "limit": 2})
 	args := b.brain.named("aggregate_metadata")
 	filters, _ := args["filters"].(map[string]any)
-	if args["collection"] != "team-acme" || args["type"] != "group_by" || fmt.Sprint(args["group_by"]) != "[document_id title nature theme status date]" || len(filters) != 1 || filters["_review_status"] != "accepted" || args["limit"] != float64(groupLimit) {
+	if args["collection"] != "team-acme" || args["type"] != "group_by" || fmt.Sprint(args["group_by"]) != "[document_id]" || len(filters) != 1 || filters["_review_status"] != "accepted" || args["limit"] != float64(groupLimit) {
 		t.Fatalf("engine call: %+v", args)
+	}
+	var read []string
+	for _, c := range b.brain.calls {
+		if c.Name == "knowledge_get" {
+			var a map[string]any
+			_ = json.Unmarshal([]byte(c.ArgsJson), &a)
+			read = append(read, fmt.Sprint(a["knowledge_id"]))
+			if _, set := a["collection"]; set {
+				t.Fatalf("knowledge_get takes no collection: %s", c.ArgsJson)
+			}
+		}
+	}
+	if strings.Join(read, " ") != "note-y note-z" || got.Next != "note-z" {
+		t.Fatalf("documents read: %v, next %q", read, got.Next)
+	}
+}
+
+// A document the engine names by a number is counted once, and only when
+// the prefix and the cursor keep the number's spelling.
+func TestListCountsTheUnnamedItKeeps(t *testing.T) {
+	b := conventionBench(t)
+	b.brain.numeric, b.brain.rowDocs = true, true
+	b.brain.rows = listRows()
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	s := b.federated(t, k.Secret)
+	for _, c := range []struct {
+		args map[string]any
+		want int
+	}{
+		{map[string]any{}, 1},
+		{map[string]any{"prefix": "rule:"}, 0},
+		{map[string]any{"prefix": "20"}, 1},
+		{map[string]any{"after": "3000"}, 0},
+		{map[string]any{"after": "2025"}, 1},
+	} {
+		c.args["brain"] = "team/acme"
+		if got := listOf(t, s, c.args); got.Unnamed != c.want {
+			t.Fatalf("%v: unnamed %d", c.args, got.Unnamed)
+		}
 	}
 }
 
@@ -102,6 +155,7 @@ func TestListNamesTheDocumentsOfABrain(t *testing.T) {
 // start with it.
 func TestListFiltersByMetadataAndPrefix(t *testing.T) {
 	b := conventionBench(t)
+	b.brain.rowDocs = true
 	b.brain.rows = listRows()
 	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
 	s := b.federated(t, k.Secret)
@@ -113,6 +167,7 @@ func TestListFiltersByMetadataAndPrefix(t *testing.T) {
 		{map[string]any{"nature": "rule"}, "rule:git:c rule:tests:b"},
 		{map[string]any{"status": "current"}, "rule:git:c rule:tests:b"},
 		{map[string]any{"context": "atelier"}, "pitfall:git:a"},
+		{map[string]any{"written_by": "th/kmlead/team/acme"}, "pitfall:git:a"},
 		{map[string]any{"prefix": "rule:"}, "rule:git:c rule:tests:b"},
 		{map[string]any{"theme": "git", "prefix": "rule:"}, "rule:git:c"},
 		{map[string]any{"prefix": "todo:"}, ""},
@@ -124,7 +179,7 @@ func TestListFiltersByMetadataAndPrefix(t *testing.T) {
 			t.Fatalf("%v: %s", c.args, idsOfList(got))
 		}
 		filters, _ := b.brain.named("aggregate_metadata")["filters"].(map[string]any)
-		for _, key := range []string{"theme", "nature", "status", "context"} {
+		for _, key := range []string{"theme", "nature", "status", "context", "written_by"} {
 			if v, sent := c.args[key]; sent && filters[key] != v {
 				t.Fatalf("%v: filter %s not sent: %+v", c.args, key, filters)
 			}
@@ -146,6 +201,7 @@ func TestListPagesWithACursor(t *testing.T) {
 	for i := 259; i >= 0; i-- {
 		rows = append(rows, map[string]string{"document_id": fmt.Sprintf("doc:%03d", i)})
 	}
+	b.brain.rowDocs = true
 	b.brain.rows = rows
 	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
 	s := b.federated(t, k.Secret)
@@ -167,21 +223,26 @@ func TestListPagesWithACursor(t *testing.T) {
 	}
 }
 
-// Under a review circuit, a document that waits for review or was
-// rejected is listed to a curator only, and only when the curator asks
-// for that status: the gateway asks the engine for the accepted documents
-// otherwise, so an engine run without the review gate lists no proposal
-// either. A reader or a writer who asks for another status is refused
-// before the brain is asked.
-func TestListNeverServesAProposalToANonCurator(t *testing.T) {
+// Under a review circuit, the list holds the accepted documents unless
+// the caller names another status, whoever the caller is. A curator who
+// asks for proposed or rejected lists them all; an author lists only the
+// documents the brain says it wrote: the gateway sends the engine a
+// written_by filter set to the caller's key, which the engine stamps on
+// every write. A written_by of the caller's that names someone else is
+// refused before the brain is asked; prefix and after only narrow what the
+// engine sent, so an engine run without the review gate lists no other
+// author's proposal either.
+func TestListShowsAnAuthorItsOwnProposalsOnly(t *testing.T) {
 	b := conventionBench(t)
 	withCurator(t, b)
-	b.brain.noGate = true
+	b.brain.noGate, b.brain.rowDocs = true, true
 	b.brain.rows = []map[string]string{
-		{"document_id": "a-1"},
-		{"document_id": "p-1", "_review_status": "proposed"},
-		{"document_id": "r-1", "_review_status": "rejected"},
-		{"document_id": "c-1", "_review_status": "accepted"},
+		{"document_id": "a-1", "written_by": "th/mdupont/team/acme"},
+		{"document_id": "p-1", "_review_status": "proposed", "written_by": "th/mdupont/team/acme"},
+		{"document_id": "p-2", "_review_status": "proposed", "written_by": "th/lfoletti/team/acme"},
+		{"document_id": "r-1", "_review_status": "rejected", "written_by": "th/mdupont/team/acme"},
+		{"document_id": "r-2", "_review_status": "rejected", "written_by": "th/lfoletti/team/acme"},
+		{"document_id": "c-1", "_review_status": "accepted", "written_by": "th/lfoletti/team/acme"},
 	}
 	sessions := map[string]*mcp.ClientSession{}
 	for u, a := range map[string]rights.Access{"mdupont": rights.Write, "lfoletti": rights.Write, "kmlead": rights.Curate} {
@@ -192,19 +253,53 @@ func TestListNeverServesAProposalToANonCurator(t *testing.T) {
 		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme"}); idsOfList(got) != "a-1 c-1" {
 			t.Fatalf("%s: %s", u, idsOfList(got))
 		}
-		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme", "review_status": "accepted"}); idsOfList(got) != "a-1 c-1" {
-			t.Fatalf("%s accepted: %s", u, idsOfList(got))
+		if got := listOf(t, sessions[u], map[string]any{"brain": "team/acme", "review_status": "accepted", "written_by": "th/lfoletti/team/acme"}); idsOfList(got) != "c-1" {
+			t.Fatalf("%s accepted by lfoletti: %s", u, idsOfList(got))
 		}
 	}
-	for st, want := range map[string]string{"proposed": "p-1", "rejected": "r-1"} {
-		if got := listOf(t, sessions["kmlead"], map[string]any{"brain": "team/acme", "review_status": st}); idsOfList(got) != want {
-			t.Fatalf("curator %s: %s", st, idsOfList(got))
+	for _, c := range []struct{ user, status, want string }{
+		{"kmlead", "proposed", "p-1 p-2"},
+		{"kmlead", "rejected", "r-1 r-2"},
+		{"mdupont", "proposed", "p-1"},
+		{"mdupont", "rejected", "r-1"},
+		{"lfoletti", "proposed", "p-2"},
+		{"lfoletti", "rejected", "r-2"},
+	} {
+		b.brain.calls = nil
+		if got := listOf(t, sessions[c.user], map[string]any{"brain": "team/acme", "review_status": c.status}); idsOfList(got) != c.want {
+			t.Fatalf("%s %s: %s", c.user, c.status, idsOfList(got))
 		}
-		for _, u := range []string{"mdupont", "lfoletti"} {
+		filters, _ := b.brain.named("aggregate_metadata")["filters"].(map[string]any)
+		if mine := "th/" + c.user + "/team/acme"; (c.user == "kmlead") != (filters["written_by"] == nil) || (c.user != "kmlead" && filters["written_by"] != mine) {
+			t.Fatalf("%s %s: filters %+v", c.user, c.status, filters)
+		}
+	}
+	if got := listOf(t, sessions["kmlead"], map[string]any{"brain": "team/acme", "review_status": "proposed", "written_by": "th/lfoletti/team/acme"}); idsOfList(got) != "p-2" {
+		t.Fatalf("curator, proposed by lfoletti: %s", idsOfList(got))
+	}
+	// The author's own key as written_by is the same list; prefix and after
+	// narrow it and never widen it.
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"written_by": "th/mdupont/team/acme"}, "p-1"},
+		{map[string]any{"prefix": "p-"}, "p-1"},
+		{map[string]any{"prefix": "p-2"}, ""},
+		{map[string]any{"after": "p-1"}, ""},
+		{map[string]any{"after": "a"}, "p-1"},
+	} {
+		c.args["brain"], c.args["review_status"] = "team/acme", "proposed"
+		if got := listOf(t, sessions["mdupont"], c.args); idsOfList(got) != c.want {
+			t.Fatalf("mdupont %v: %s", c.args, idsOfList(got))
+		}
+	}
+	for _, st := range []string{"proposed", "rejected"} {
+		for _, other := range []string{"th/lfoletti/team/acme", "th/kmlead/team/acme", "lfoletti"} {
 			b.brain.calls = nil
-			res := mustCall(t, sessions[u], "th_list", map[string]any{"brain": "team/acme", "review_status": st})
-			if !res.IsError || !strings.Contains(text(res), "is not a curator") || strings.Contains(text(res), want) || len(b.brain.calls) != 0 {
-				t.Fatalf("%s %s: %s %+v", u, st, text(res), b.brain.calls)
+			res := mustCall(t, sessions["mdupont"], "th_list", map[string]any{"brain": "team/acme", "review_status": st, "written_by": other})
+			if !res.IsError || !strings.Contains(text(res), "lists its own "+st+" documents only") || strings.Contains(text(res), "p-2") || len(b.brain.calls) != 0 {
+				t.Fatalf("mdupont %s by %s: %s %+v", st, other, text(res), b.brain.calls)
 			}
 		}
 	}
@@ -213,9 +308,12 @@ func TestListNeverServesAProposalToANonCurator(t *testing.T) {
 		t.Fatalf("unknown status: %s", text(res))
 	}
 	l := b.auditLines(t)
-	last := l[len(l)-1]
-	if last["tool"] != "th_list" || last["ok"] != false || !strings.Contains(fmt.Sprint(last["error"]), "is not a curator") {
-		t.Fatalf("audit of a refused status: %+v", last)
+	var refused bool
+	for _, line := range l {
+		refused = refused || (line["tool"] == "th_list" && line["ok"] == false && strings.Contains(fmt.Sprint(line["error"]), "lists its own"))
+	}
+	if !refused {
+		t.Fatalf("no audit line for a refused written_by: %+v", l)
 	}
 }
 
@@ -227,6 +325,7 @@ func TestListRefusals(t *testing.T) {
 		t.Fatalf("the documented bound of a value is 256 bytes: %d", listValueMax)
 	}
 	b := conventionBench(t)
+	b.brain.rowDocs = true
 	b.brain.rows = listRows()
 	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
 	s := b.federated(t, k.Secret)
@@ -236,6 +335,7 @@ func TestListRefusals(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"brain": "team/none"}, `unknown brain "team/none"`},
+		{map[string]any{"brain": long}, "brain is longer than 256 bytes"},
 		{map[string]any{"brain": "team/other"}, "mdupont may not read team/other"},
 		{map[string]any{"brain": "team/acme", "limit": -1}, "limit must be between 0 and 200"},
 		{map[string]any{"brain": "team/acme", "limit": 201}, "limit must be between 0 and 200"},
@@ -245,11 +345,12 @@ func TestListRefusals(t *testing.T) {
 		{map[string]any{"brain": "team/acme", "nature": long}, "nature is longer than 256 bytes"},
 		{map[string]any{"brain": "team/acme", "status": long}, "status is longer than 256 bytes"},
 		{map[string]any{"brain": "team/acme", "context": long}, "context is longer than 256 bytes"},
+		{map[string]any{"brain": "team/acme", "written_by": long}, "written_by is longer than 256 bytes"},
 		{map[string]any{"brain": "team/acme", "limit": "ten"}, "th_list:"},
 	} {
 		b.brain.calls = nil
 		res := mustCall(t, s, "th_list", c.args)
-		if !res.IsError || !strings.Contains(text(res), c.want) || len(b.brain.calls) != 0 {
+		if !res.IsError || !strings.Contains(text(res), c.want) || len(b.brain.calls) != 0 || strings.Contains(text(res), long) {
 			t.Fatalf("%v: %s %+v", c.args, text(res), b.brain.calls)
 		}
 	}
@@ -257,7 +358,7 @@ func TestListRefusals(t *testing.T) {
 	edge := strings.Repeat("x", 256)
 	for _, args := range []map[string]any{
 		{"brain": "team/acme", "limit": 0}, {"brain": "team/acme", "limit": 200},
-		{"brain": "team/acme", "prefix": edge, "after": edge, "theme": edge, "nature": edge, "status": edge, "context": edge},
+		{"brain": "team/acme", "prefix": edge, "after": edge, "theme": edge, "nature": edge, "status": edge, "context": edge, "written_by": edge},
 	} {
 		if res := mustCall(t, s, "th_list", args); res.IsError {
 			t.Fatalf("%v: %s", args, text(res))
@@ -272,6 +373,7 @@ func TestListIsAReadAndAuditsItsFailures(t *testing.T) {
 	b := startWith(t, func(y string) string {
 		return strings.Replace(y, "    writers: [user:lfoletti]\n    audit_reads: true\n  team/other:", "    writers: [user:lfoletti]\n  team/other:", 1)
 	})
+	b.brain.rowDocs = true
 	b.brain.rows = []map[string]string{{"document_id": "a-1"}}
 	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
 	s := b.federated(t, k.Secret)
@@ -286,15 +388,16 @@ func TestListIsAReadAndAuditsItsFailures(t *testing.T) {
 	if !reads("th_list") {
 		t.Fatal("th_list is not a read")
 	}
-	// A status asked by a non-curator is a refusal: it leaves a named
-	// line even without audit_reads.
-	if res := mustCall(t, s, "th_list", map[string]any{"brain": "team/acme", "review_status": "proposed"}); !res.IsError {
-		t.Fatalf("a writer lists the proposals: %s", text(res))
+	// Another author's proposals asked by a non-curator is a refusal: it
+	// leaves a named line even without audit_reads.
+	if res := mustCall(t, s, "th_list", map[string]any{"brain": "team/acme", "review_status": "proposed", "written_by": "th/mdupont/team/acme"}); !res.IsError {
+		t.Fatalf("a writer lists another's proposals: %s", text(res))
 	}
 	if l := b.auditLines(t); len(l) == 0 || l[len(l)-1]["tool"] != "th_list" || l[len(l)-1]["ok"] != false {
 		t.Fatalf("no named line for a refusal: %+v", l)
 	}
 	b2 := conventionBench(t)
+	b2.brain.rowDocs = true
 	b2.brain.rows = []map[string]string{{"document_id": "a-1"}, {"document_id": "b-1"}}
 	k2, _ := keys.Issue(b2.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
 	s2 := b2.federated(t, k2.Secret)
@@ -304,9 +407,15 @@ func TestListIsAReadAndAuditsItsFailures(t *testing.T) {
 	if last["tool"] != "th_list" || last["ok"] != true || fmt.Sprint(last["ids"].(map[string]any)["listed"]) != "[a-1]" {
 		t.Fatalf("audit: %+v", last)
 	}
+	// A brain the caller may read without a key for it is an error.
+	if res := mustCall(t, s2, "th_list", map[string]any{"brain": "team/other"}); !res.IsError || !strings.Contains(text(res), "no key issued to lfoletti for team/other") {
+		t.Fatalf("no key: %s", text(res))
+	}
 	for _, c := range []struct{ fail, bad, want string }{
 		{"aggregate_metadata", "", "brain says no to aggregate_metadata"},
 		{"", "aggregate_metadata", "decode aggregate_metadata"},
+		{"knowledge_get", "", "brain says no to knowledge_get"},
+		{"", "knowledge_get", "decode knowledge_get a-1"},
 	} {
 		b2.brain.failTool, b2.brain.badTool = c.fail, c.bad
 		res := mustCall(t, s2, "th_list", map[string]any{"brain": "team/acme"})
@@ -324,6 +433,7 @@ func TestListIsAReadAndAuditsItsFailures(t *testing.T) {
 // aggregate_metadata; at the bound, the answer says the list may be cut.
 func TestListSaysWhenTheBrainIsCut(t *testing.T) {
 	b := conventionBench(t)
+	b.brain.rowDocs = true
 	b.brain.rows = []map[string]string{{"document_id": "a-1"}, {"document_id": "b-1"}, {"document_id": "c-1"}}
 	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
 	s := b.federated(t, k.Secret)
@@ -334,5 +444,94 @@ func TestListSaysWhenTheBrainIsCut(t *testing.T) {
 	groupLimit = 3
 	if got := listOf(t, s, map[string]any{"brain": "team/acme"}); !got.Cut || idsOfList(got) != "a-1 b-1 c-1" {
 		t.Fatalf("cut at the bound: %+v", got)
+	}
+}
+
+// An answer longer than the 4 MiB a gRPC client reads by default is read:
+// the engine's groups of a brain of some 40 000 documents.
+func TestListReadsAnAnswerPastTheDefaultBound(t *testing.T) {
+	b := conventionBench(t)
+	b.brain.rowDocs = true
+	var rows []map[string]string
+	for i := 0; i < 45000; i++ {
+		rows = append(rows, map[string]string{"document_id": fmt.Sprintf("reference:governance:%070d", i)})
+	}
+	b.brain.rows = rows
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	got := listOf(t, b.federated(t, k.Secret), map[string]any{"brain": "team/acme", "limit": 1})
+	if got.Cut || len(got.Documents) != 1 || got.Next != rows[0]["document_id"] {
+		t.Fatalf("list: %+v", got)
+	}
+}
+
+// An answer past the bound the gateway reads is not an error: the gateway
+// asks again for a quarter of the groups, until the answer fits, and says
+// the list is cut.
+func TestListSaysCutWhenTheAnswerIsTooLong(t *testing.T) {
+	if listRecvMax != 64<<20 {
+		t.Fatalf("the documented bound of one answer is 64 MiB: %d", listRecvMax)
+	}
+	b := conventionBench(t)
+	b.brain.rowDocs = true
+	var rows []map[string]string
+	for i := 0; i < 100; i++ {
+		rows = append(rows, map[string]string{"document_id": fmt.Sprintf("doc:%060d", i)})
+	}
+	b.brain.rows = rows
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	s := b.federated(t, k.Secret)
+	defer func(n int) { listRecvMax = n }(listRecvMax)
+	listRecvMax = 2000
+	b.brain.calls = nil
+	got := listOf(t, s, map[string]any{"brain": "team/acme", "limit": 200})
+	var limits []string
+	for _, c := range b.brain.calls {
+		if c.Name == "aggregate_metadata" {
+			var a map[string]any
+			_ = json.Unmarshal([]byte(c.ArgsJson), &a)
+			limits = append(limits, fmt.Sprint(a["limit"]))
+		}
+	}
+	if !got.Cut || len(got.Documents) != 6 || strings.Join(limits, " ") != "100000 25000 6250 1562 390 97 24 6" {
+		t.Fatalf("list: cut %v, %d documents, limits %v", got.Cut, len(got.Documents), limits)
+	}
+	// An answer that does not fit even for one group is an error.
+	listRecvMax = 10
+	res := mustCall(t, s, "th_list", map[string]any{"brain": "team/acme"})
+	if !res.IsError || !strings.Contains(text(res), "ResourceExhausted") {
+		t.Fatalf("one group past the bound: %s", text(res))
+	}
+}
+
+// th_add refuses a document_id that reads as a number: the engine groups
+// it as a number, so th_list, th_pending and th_themes lose its spelling,
+// and Infinity or NaN, which the engine cannot send back, would fail them
+// for the whole brain (red-teaming of th_list, 2 December 2026). The id
+// of a brain without convention is free otherwise. The refusal reaches no
+// brain, is audited, and is a 400 over REST.
+func TestAnIDThatReadsAsANumberIsRefused(t *testing.T) {
+	b := startWith(t, func(y string) string { return y })
+	b.brain.missing = true
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	s := b.federated(t, k.Secret)
+	for _, id := range []string{"Infinity", "NaN", "-inf", "+Inf", "2026", "007", "1e5", "0x1p3"} {
+		b.brain.calls = nil
+		res := mustCall(t, s, "th_add", map[string]any{"brain": "team/acme", "document_id": id, "content": "A text."})
+		if !res.IsError || !strings.Contains(text(res), "reads as a number") || len(b.brain.calls) != 0 {
+			t.Fatalf("%s: %s %+v", id, text(res), b.brain.calls)
+		}
+		l := b.auditLines(t)
+		if last := l[len(l)-1]; last["tool"] != "th_add" || last["ok"] != false || !strings.Contains(fmt.Sprint(last["error"]), "reads as a number") {
+			t.Fatalf("%s: audit %+v", id, last)
+		}
+	}
+	for _, id := range []string{"note-2026", "1e400", "inf-1", ""} {
+		if res := mustCall(t, s, "th_add", map[string]any{"brain": "team/acme", "document_id": id, "content": "A text " + id + "."}); res.IsError {
+			t.Fatalf("%q: %s", id, text(res))
+		}
+	}
+	body, _ := json.Marshal(map[string]any{"brain": "team/acme", "document_id": "NaN", "content": "A text."})
+	if status, out := b.rest(t, http.MethodPost, "/v1/add", k.Secret, string(body)); status != http.StatusBadRequest || !strings.Contains(out, "reads as a number") {
+		t.Fatalf("REST: %d %s", status, out)
 	}
 }

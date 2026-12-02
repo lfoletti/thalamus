@@ -39,7 +39,7 @@ brains:
     addr: $ADDR
     keys_file: $S/data/keys.json
     collection: team-review
-    writers: [user:lfoletti]
+    writers: [user:lfoletti, user:mdupont]
     curators: [user:kmlead]
   team/notes:
     addr: $ADDR
@@ -81,6 +81,7 @@ MD=$("$GW" key issue "$S/data/rights.yaml" mdupont team/acme) || ko "issue mdupo
 KM=$("$GW" key issue "$S/data/rights.yaml" kmlead org/secrets) || ko "issue kmlead" "$KM"
 LFR=$("$GW" key issue "$S/data/rights.yaml" lfoletti team/review) || ko "issue lfoletti on team/review" "$LFR"
 KMR=$("$GW" key issue "$S/data/rights.yaml" kmlead team/review) || ko "issue kmlead on team/review" "$KMR"
+MDR=$("$GW" key issue "$S/data/rights.yaml" mdupont team/review) || ko "issue mdupont on team/review" "$MDR"
 LFN=$("$GW" key issue "$S/data/rights.yaml" lfoletti team/notes) || ko "issue lfoletti on team/notes" "$LFN"
 KMN=$("$GW" key issue "$S/data/rights.yaml" kmlead team/notes) || ko "issue kmlead on team/notes" "$KMN"
 if "$GW" key issue "$S/data/rights.yaml" mdupont org/secrets >/dev/null 2>&1; then ko "mdupont on secrets issued" ""; else ok "mdupont has no key on org/secrets"; fi
@@ -201,7 +202,9 @@ if printf '%s' "$got" | grep -q 'former_ids\\":\\"rule:ops:freeze-friday' && pri
 got=$(mcp "$LFN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:freeze-friday"}')
 if printf '%s' "$got" | grep -q 'renamed_from\\":\\"rule:ops:freeze-friday' && printf '%s' "$got" | grep -q 'rule:ops:no-friday-change'; then ok "the old id is deleted, th_get serves the document under it"; else ko "former id" "$got"; fi
 # th_list names the documents without their text: by theme and by prefix
-# on team/notes; on team/review, a proposal is listed to the curator only.
+# on team/notes; on team/review, a proposal is listed to its author, by
+# the written_by the engine stamped with the author's key, and to the
+# curator.
 lst=$(mcp "$LFN" "" th_list '{"brain":"team/notes","theme":"ops"}')
 if printf '%s' "$lst" | grep -q '\\"id\\":\\"rule:ops:deploy-on-monday\\",\\"title\\":\\"Deploy on Monday\\",\\"nature\\":\\"rule\\",\\"theme\\":\\"ops\\"' && printf '%s' "$lst" | grep -q 'rule:ops:no-friday-change' && ! printf '%s' "$lst" | grep -q 'nightly benches'; then ok "th_list names the two ops rules, without their text"; else ko "th_list theme" "$lst"; fi
 lst=$(mcp "$LFN" "" th_list '{"brain":"team/notes","prefix":"theme:"}')
@@ -210,9 +213,15 @@ add=$(mcp "$LF" "" th_add '{"brain":"team/review","document_id":"rehearsal-2","c
 printf '%s' "$add" | grep -q isError && ko "propose rehearsal-2" "$add" || ok "lfoletti proposes rehearsal-2 into team/review"
 lst=$(mcp "$LF" "" th_list '{"brain":"team/review"}')
 if printf '%s' "$lst" | grep -q 'spec-3' && ! printf '%s' "$lst" | grep -q 'rehearsal-2'; then ok "th_list lists the accepted spec-3, not the proposal rehearsal-2"; else ko "th_list review" "$lst"; fi
+add=$(mcp "$MD" "" th_add '{"brain":"team/review","document_id":"rehearsal-3","content":"The third rehearsal is cancelled."}')
+printf '%s' "$add" | grep -q isError && ko "propose rehearsal-3" "$add" || ok "mdupont proposes rehearsal-3 into team/review"
 lst=$(mcp "$KMR" "" th_list '{"brain":"team/review","review_status":"proposed"}')
-if printf '%s' "$lst" | grep -q 'rehearsal-2' && ! printf '%s' "$lst" | grep -q 'spec-3'; then ok "the curator lists the proposal rehearsal-2"; else ko "th_list proposed" "$lst"; fi
-check "lfoletti (writer): th_list of the proposals refused" denied "$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed"}')"
+if printf '%s' "$lst" | grep -q 'rehearsal-2' && printf '%s' "$lst" | grep -q 'rehearsal-3' && ! printf '%s' "$lst" | grep -q 'spec-3'; then ok "the curator lists the proposals rehearsal-2 and rehearsal-3"; else ko "th_list proposed" "$lst"; fi
+lst=$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed"}')
+if printf '%s' "$lst" | grep -q 'rehearsal-2' && ! printf '%s' "$lst" | grep -q 'rehearsal-3'; then ok "lfoletti lists its own proposal rehearsal-2 only"; else ko "th_list own proposals" "$lst"; fi
+lst=$(mcp "$MD" "" th_list '{"brain":"team/review","review_status":"proposed"}')
+if printf '%s' "$lst" | grep -q 'rehearsal-3' && ! printf '%s' "$lst" | grep -q 'rehearsal-2'; then ok "mdupont lists its own proposal rehearsal-3 only"; else ko "th_list own proposals mdupont" "$lst"; fi
+check "lfoletti (writer): th_list of mdupont's proposals refused" denied "$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed","written_by":"th/mdupont/team/review"}')"
 
 # The client: the plugin's hook asks th_recall with the user's key and
 # hands the extracts to Claude Code; a prompt too short asks nothing.
@@ -368,7 +377,7 @@ check "lfoletti: right on org/secrets restored in rights.yaml (served again)" ok
 # The administration: key list shows who holds what against the rights,
 # key sync brings the file back to the rights (mdupont's key is reissued).
 lst=$("$GW" key list "$S/data/rights.yaml")
-if printf '%s' "$lst" | grep -q '^team/acme  lfoletti  read-write  ok$' && printf '%s' "$lst" | grep -q '^org/secrets  kmlead  read-write  ok$' && ! printf '%s' "$lst" | grep -q mdupont && printf '%s' "$lst" | grep -q '^1 other key(s) in '; then ok "key list shows the keys against the rights"; else ko "key list" "$lst"; fi
+if printf '%s' "$lst" | grep -q '^team/acme  lfoletti  read-write  ok$' && printf '%s' "$lst" | grep -q '^org/secrets  kmlead  read-write  ok$' && ! printf '%s' "$lst" | grep -q '^team/acme  mdupont' && printf '%s' "$lst" | grep -q '^team/review  mdupont  read-write  ok$' && printf '%s' "$lst" | grep -q '^1 other key(s) in '; then ok "key list shows the keys against the rights"; else ko "key list" "$lst"; fi
 plan=$("$GW" key sync "$S/data/rights.yaml" --dry-run)
 [ "$plan" = "would issue th/mdupont/team/acme" ] && ok "key sync --dry-run plans mdupont's key only" || ko "key sync dry run" "$plan"
 done_=$("$GW" key sync "$S/data/rights.yaml")

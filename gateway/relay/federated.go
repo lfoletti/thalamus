@@ -14,6 +14,7 @@ import (
 
 	rpcv1 "github.com/liliang-cn/cortexdb/v2/pkg/rpc/v1"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc"
 
 	"github.com/lfoletti/thalamus/gateway/keys"
 	"github.com/lfoletti/thalamus/gateway/rights"
@@ -458,29 +459,45 @@ func without(grants []rights.Grant, skip []string) []rights.Grant {
 // brain's collection is added to the arguments when the brain has one,
 // unless the caller set "collection" to nil: that tool takes none.
 func (s *Server) callBrain(ctx context.Context, b rights.Brain, user, name, tool string, req map[string]any) (string, error) {
-	secret, err := keys.SecretOf(b.KeysFile, user, name)
+	call, done, err := s.brainCaller(b, user, name)
 	if err != nil {
 		return "", err
+	}
+	defer done()
+	return call(ctx, tool, req)
+}
+
+// brainCall is one call on a brain's open connection, as callBrain makes it.
+type brainCall func(ctx context.Context, tool string, req map[string]any, opts ...grpc.CallOption) (string, error)
+
+// brainCaller opens one connection to a brain with the user's key, for
+// several calls; done closes it.
+func (s *Server) brainCaller(b rights.Brain, user, name string) (call brainCall, done func(), err error) {
+	secret, err := keys.SecretOf(b.KeysFile, user, name)
+	if err != nil {
+		return nil, nil, err
 	}
 	conn, err := dial(b.Addr, secret)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	defer func() { _ = conn.Close() }()
-	if v, set := req["collection"]; set && v == nil {
-		delete(req, "collection")
-	} else if !set && b.Collection != "" {
-		req["collection"] = b.Collection
+	call = func(ctx context.Context, tool string, req map[string]any, opts ...grpc.CallOption) (string, error) {
+		if v, set := req["collection"]; set && v == nil {
+			delete(req, "collection")
+		} else if !set && b.Collection != "" {
+			req["collection"] = b.Collection
+		}
+		// Encoded from a map, the arguments name each key once: the caller's
+		// JSON is never relayed as it came.
+		raw, _ := json.Marshal(req)
+		resp, err := rpcv1.NewToolsServiceClient(conn).CallTool(ctx, &rpcv1.CallToolRequest{Name: tool, ArgsJson: string(raw)}, opts...)
+		if err != nil {
+			return "", err
+		}
+		s.warm(name)
+		return resp.GetResultJson(), nil
 	}
-	// Encoded from a map, the arguments name each key once: the caller's
-	// JSON is never relayed as it came.
-	raw, _ := json.Marshal(req)
-	resp, err := rpcv1.NewToolsServiceClient(conn).CallTool(ctx, &rpcv1.CallToolRequest{Name: tool, ArgsJson: string(raw)})
-	if err != nil {
-		return "", err
-	}
-	s.warm(name)
-	return resp.GetResultJson(), nil
+	return call, func() { _ = conn.Close() }, nil
 }
 
 // askBrain calls knowledge_search on one collection of a brain (none: the

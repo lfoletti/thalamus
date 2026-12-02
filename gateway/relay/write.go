@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -169,6 +170,13 @@ func (s *Server) write(ctx context.Context, user string, args addArgs) (*mcp.Cal
 		// The cause goes back as it is, for REST to tell its kind.
 		s.note(Entry{User: user, Brain: args.Brain, Tool: "th_add", IDs: map[string]any{"document_id": args.DocumentID}, Error: err.Error(), Denied: denied})
 		return errResult(fmt.Errorf("th_add: %w", err)), err
+	}
+	// The engine groups an id that reads as a number as a number: th_list,
+	// th_pending and th_themes lose its spelling, and Infinity or NaN,
+	// which the engine cannot send back, would fail them for the whole
+	// brain.
+	if _, err := strconv.ParseFloat(args.DocumentID, 64); err == nil {
+		return refused(&writeRefusal{fmt.Sprintf("document_id %q reads as a number: name the document with a word", args.DocumentID), http.StatusBadRequest}, false)
 	}
 	exists := false
 	var stored map[string]string
