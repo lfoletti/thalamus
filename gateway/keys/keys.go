@@ -77,6 +77,11 @@ func write(path string, f *keyFile) error {
 			return fmt.Errorf("the key file the gateway would write is one the server refuses: %w", err)
 		}
 	}
+	return replace(path, data)
+}
+
+// replace puts data under path in one step, in a file private to its owner.
+func replace(path string, data []byte) error {
 	tmp := path + ".tmp"
 	err := os.WriteFile(tmp, append(data, '\n'), 0o600)
 	if err == nil {
@@ -230,5 +235,5 @@ func Holder(keysFile, secret string) (user, brain string, err error) {
 		}
 		return user, brain, nil
 	}
-	return "", "", errors.New("unknown key")
+	return "", "", ErrUnknownKey
 }
