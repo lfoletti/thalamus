@@ -286,6 +286,14 @@ type Rights struct {
 	Identity *Identity `yaml:"identity"`
 	// Audit is optional: without it, the audit keeps every line.
 	Audit *AuditPolicy `yaml:"audit"`
+	// PersonalKeys is the file of the personal keys, the one key a user
+	// presents on /mcp. Optional: without it, the gateway knows the caller
+	// by a key of one of the brains only.
+	PersonalKeys string `yaml:"personal_keys"`
+	// LastUse is the file where the gateway keeps the day of each user's
+	// last call, on the gateway and on each brain. Optional: without it,
+	// nothing is kept.
+	LastUse string `yaml:"last_use"`
 }
 
 // AuditPolicy says how long the audit file keeps its lines.

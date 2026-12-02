@@ -41,15 +41,28 @@ const (
 // every brain, in the passages and in the pyramid.
 const maxVariants = 4
 
-// holderOf finds the caller behind a bearer, looking through the key files
-// of every brain, and refuses a caller with no right left.
+// holderOf finds the caller behind a bearer, in the personal keys then in
+// the key files of every brain, and refuses a caller with no right left.
 func (s *Server) holderOf(r *http.Request) (string, int, error) {
 	secret, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !found || secret == "" {
 		return "", http.StatusUnauthorized, errors.New("a key issued by the gateway is required")
 	}
 	user := ""
+	// The personal key first: it is the gateway's own, and the user's keys
+	// on the brains stay behind it. A key of a brain still opens, for the
+	// posts that hold one.
+	if path := s.rights().PersonalKeys; path != "" {
+		u, err := keys.PersonalHolder(path, secret)
+		if err != nil && !errors.Is(err, keys.ErrUnknownKey) {
+			return "", http.StatusInternalServerError, fmt.Errorf("personal keys: %w", err)
+		}
+		user = u
+	}
 	for _, name := range sortedBrains(s.rights()) {
+		if user != "" {
+			break
+		}
 		u, _, err := keys.Holder(s.rights().Brains[name].KeysFile, secret)
 		if err == nil {
 			user = u
