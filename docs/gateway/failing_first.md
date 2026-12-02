@@ -85,5 +85,28 @@ Tranche 18 (23 octobre 2026), réécriture atomique de l'audit et délai court d
 | cmd | secret pas seul sur stdout | `TestKeyIssueAndRevoke` |
 | cmd | erreur d'usage en code 1 | `TestTheCommandLineIsChecked` |
 | cmd | arrêt propre rendu comme erreur | `TestServeListensAndStops` |
+| keys (personnelle) | clé pour un nom qui n'est pas un login | `TestAPersonalKeyNeedsAPlainLogin` |
+| keys (personnelle) | deux clés pour une personne ; secret dans le fichier ; clé sans date | `TestAPersonalKeyIsIssuedOnceAndTheFileHoldsNoSecret` |
+| keys (personnelle) | tout secret nomme un porteur | `TestPersonalHolderNamesTheUserBehindASecret` |
+| keys (personnelle) | révocation d'une clé absente acceptée ; mauvaise clé gardée | `TestRevokePersonalRemovesOneKey` |
+| keys (personnelle) | l'ancienne clé reste après renouvellement | `TestRenewPersonalReplacesTheKeyInOneStep` |
+| keys | clé de cerveau inconnue rendue par une autre erreur | `TestAnUnknownBrainKeyIsTheSameError` |
+| relay (personnelle) | clé personnelle non cherchée ; clé de cerveau refusée | `TestAPersonalKeyOpensTheGatewayForItsHolder` |
+| relay (personnelle) | fichier cassé ignoré ; clé de cerveau cherchée dans le fichier personnel | `TestABrokenPersonalFileIsAnErrorOfTheGateway` |
+| relay (personnelle) | fichiers des cerveaux lus pour une clé personnelle | `TestAPersonalKeyIsFoundWithoutReadingTheBrainsKeyFiles` |
+| relay (personnelle) | clé personnelle sans droit admise | `TestAPersonalKeyOfAUserWithNoBrainIsRefused` |
+| relay (dernier appel) | appel sur le gateway ou sur un cerveau non gardé ; appelant refusé gardé | `TestTheGatewayKeepsTheDayOfTheLastCall` |
+| relay (dernier appel) | `/mcp/<cerveau>` non gardé ; clé d'un autre cerveau gardée | `TestACallOnABrainsOwnEndpointIsKept` |
+| lastuse | écriture à chaque appel ; recul du jour ; jour local | `TestTheFileIsWrittenOnlyWhenTheDayChanges` |
+| lastuse | chemin d'origine gardé | `TestTheRecorderGoesOnFromTheFileAndFollowsThePath` |
+| lastuse | écriture ratée tenue pour faite | `TestAFailedWriteIsTriedAgain` |
+| lastuse | relevé cassé remplacé | `TestABrokenRecordIsAnErrorAndIsNotReplaced` |
+| lastuse | fichier lisible par d'autres ; appel sur un cerveau compté au gateway | `TestTheRecordKeepsTheDayOfTheLastCall` |
+| lastuse | pas de verrou (sous `-race`) | `TestCallsAtTheSameTimeLoseNothing` |
+| cmd (personnelle) | clé sans fichier déclaré ; pour une personne sans cerveau ; verbe quelconque | `TestKeyPersonalRefusals` |
+| cmd (personnelle) | `renew` émet | `TestKeyPersonalIssueRenewAndRevoke` |
+| cmd (personnelle) | `sync` retire toutes les clés, ou aucune ; à blanc qui révoque ; fichier cassé ignoré | `TestKeySyncRevokesThePersonalKeyOfAUserWithNoBrain` |
+| cmd (état) | empreinte montrée ; clé du moteur dite à tort ; dernier accès confondu avec le dernier usage | `TestKeyStateSaysWhoHoldsWhatSinceWhen` |
+| cmd (état) | relevé cassé rendu comme état vide | `TestKeyStateWithoutTheFilesAndWithBrokenOnes` |
 
-Couverture mesurée (`go test -race -coverprofile`) : `keys`, `relay`, `rights` à 100 %, `cmd/th-gateway` et `cmd/th-hook` à 100 % hors `main`.
+Couverture mesurée (`go test -race -coverprofile`) : `keys`, `lastuse`, `relay`, `rights` à 100 %, `cmd/th-gateway` et `cmd/th-hook` à 100 % hors `main`.
