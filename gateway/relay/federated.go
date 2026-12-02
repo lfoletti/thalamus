@@ -268,6 +268,7 @@ func (s *Server) federatedServer(user string) *mcp.Server {
 		})
 	s.addWriteTools(srv, user)
 	s.addThemeTools(srv, user)
+	s.addListTool(srv, user)
 	s.addRenameTool(srv, user)
 	s.addPyramidTools(srv, user)
 	s.addEntityTools(srv, user)

@@ -200,6 +200,19 @@ got=$(mcp "$KMN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:no-fr
 if printf '%s' "$got" | grep -q 'former_ids\\":\\"rule:ops:freeze-friday' && printf '%s' "$got" | grep -q 'on a Friday afternoon.\\"'; then ok "the new id serves the corrected text and its former id"; else ko "renamed document" "$got"; fi
 got=$(mcp "$LFN" "" th_get '{"brain":"team/notes","knowledge_id":"rule:ops:freeze-friday"}')
 if printf '%s' "$got" | grep -q 'renamed_from\\":\\"rule:ops:freeze-friday' && printf '%s' "$got" | grep -q 'rule:ops:no-friday-change'; then ok "the old id is deleted, th_get serves the document under it"; else ko "former id" "$got"; fi
+# th_list names the documents without their text: by theme and by prefix
+# on team/notes; on team/review, a proposal is listed to the curator only.
+lst=$(mcp "$LFN" "" th_list '{"brain":"team/notes","theme":"ops"}')
+if printf '%s' "$lst" | grep -q '\\"id\\":\\"rule:ops:deploy-on-monday\\",\\"title\\":\\"Deploy on Monday\\",\\"nature\\":\\"rule\\",\\"theme\\":\\"ops\\"' && printf '%s' "$lst" | grep -q 'rule:ops:no-friday-change' && ! printf '%s' "$lst" | grep -q 'nightly benches'; then ok "th_list names the two ops rules, without their text"; else ko "th_list theme" "$lst"; fi
+lst=$(mcp "$LFN" "" th_list '{"brain":"team/notes","prefix":"theme:"}')
+if printf '%s' "$lst" | grep -q 'theme:ops' && ! printf '%s' "$lst" | grep -q 'rule:ops'; then ok "th_list keeps the ids of a prefix"; else ko "th_list prefix" "$lst"; fi
+add=$(mcp "$LF" "" th_add '{"brain":"team/review","document_id":"rehearsal-2","content":"The second rehearsal moves to Friday."}')
+printf '%s' "$add" | grep -q isError && ko "propose rehearsal-2" "$add" || ok "lfoletti proposes rehearsal-2 into team/review"
+lst=$(mcp "$LF" "" th_list '{"brain":"team/review"}')
+if printf '%s' "$lst" | grep -q 'spec-3' && ! printf '%s' "$lst" | grep -q 'rehearsal-2'; then ok "th_list lists the accepted spec-3, not the proposal rehearsal-2"; else ko "th_list review" "$lst"; fi
+lst=$(mcp "$KMR" "" th_list '{"brain":"team/review","review_status":"proposed"}')
+if printf '%s' "$lst" | grep -q 'rehearsal-2' && ! printf '%s' "$lst" | grep -q 'spec-3'; then ok "the curator lists the proposal rehearsal-2"; else ko "th_list proposed" "$lst"; fi
+check "lfoletti (writer): th_list of the proposals refused" denied "$(mcp "$LF" "" th_list '{"brain":"team/review","review_status":"proposed"}')"
 
 # The client: the plugin's hook asks th_recall with the user's key and
 # hands the extracts to Claude Code; a prompt too short asks nothing.

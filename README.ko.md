@@ -224,6 +224,7 @@ docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus
 - Claude Code 안의 브레인: `/brains`는 각 브레인의 응답 여부를 보여 주는 브레인 대화 상자를 열고, Enter로 자동 리콜에서 브레인을 켜거나 끕니다. 인수 없는 `/th-recall`은 체크리스트로 묻습니다. 프로젝트의 `CLAUDE.md`는 `th_add`가 기록할 브레인을 지정합니다.
 - 게이트웨이를 통한 엔진의 그래프 도구: `th_find_nodes`, `th_get_nodes`, `th_expand_graph`, `th_search_paths`, `th_search_chunks_by_entities`. 호출자의 키로 제한됩니다.
 - 브레인별 규약: `rights.yaml`이 성격, 주제의 시작 목록, 날짜가 필요한 성격을 선언합니다. `th_add`는 쓰기 시점에 성격, 날짜, id, 거의 같은 사본을 확인합니다. 주제는 즉석에서 늘어납니다. 큐레이터가 `theme:<subject>` 문서로 선언하고, 주제를 알 수 없는 문서는 제안과 함께 미분류 주제에 놓입니다. `th_themes`는 주제, 제안, 후보를 보고하고, `th_retheme`은 수락된 제안의 문서를 옮기며, `th_rename`은 문서에 새 id를 부여합니다. `th_get`은 이전 id로도 그 문서를 계속 제공합니다.
+- 브레인 목록: `th_list`는 호출자가 읽을 수 있는 문서의 id, 제목, 성격, 주제, 상태, 날짜를 본문 없이 돌려줍니다. 필터와 페이지가 있으며, 검토를 기다리는 문서는 큐레이터에게만 보입니다.
 - 릴리스: macOS와 Linux용 `th-gateway`, `th-hook`, 플러그인, 확장 프로그램의 아카이브, Docker 이미지 `ghcr.io/lfoletti/thalamus`, 그리고 `go install`. [릴리스](https://github.com/lfoletti/thalamus/releases)를 참조하십시오.
 
 **CortexDB와 함께**
