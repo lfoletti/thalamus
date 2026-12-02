@@ -25,6 +25,7 @@ import (
 
 	"github.com/lfoletti/thalamus/gateway/identity"
 	"github.com/lfoletti/thalamus/gateway/keys"
+	"github.com/lfoletti/thalamus/gateway/lastuse"
 	"github.com/lfoletti/thalamus/gateway/rights"
 )
 
@@ -44,6 +45,16 @@ type Server struct {
 	coldMu sync.Mutex
 	cold   map[string]time.Time
 	now    func() time.Time
+
+	// The day of each user's last call, when the rights name a file for it.
+	last lastuse.Recorder
+}
+
+// used keeps the day of the user's call, on the gateway (no brain) or on a
+// brain. The record is a convenience of the page of the keys: a failure to
+// write it never refuses a call.
+func (s *Server) used(user, brain string) {
+	_ = s.last.Note(s.rights().LastUse, user, brain, s.now())
 }
 
 // New makes a relay for the brains of r, auditing to a.
@@ -128,6 +139,8 @@ func (s *Server) admit(r *http.Request) (*mcp.Server, int, error) {
 	if !access.AllowsRead() {
 		return nil, http.StatusForbidden, fmt.Errorf("%s no longer has access to %s", user, name)
 	}
+	s.used(user, "")
+	s.used(user, name)
 	s.mu.Lock()
 	srv, cached := s.sessions[secret]
 	s.mu.Unlock()

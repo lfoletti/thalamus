@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lfoletti/thalamus/gateway/keys"
+	"github.com/lfoletti/thalamus/gateway/lastuse"
 	"github.com/lfoletti/thalamus/gateway/rights"
 )
 
@@ -130,5 +131,80 @@ func TestWithoutTheFileDeclaredNoPersonalKeyOpens(t *testing.T) {
 	personal, _ := keys.IssuePersonal(path, "lfoletti", time.Now())
 	if status, _ := b.rest(t, http.MethodGet, "/v1/brains", personal, ""); status != http.StatusUnauthorized {
 		t.Fatalf("%d", status)
+	}
+}
+
+// With last_use declared, the gateway keeps the day of each user's last
+// call, on the gateway and on each brain reached; a refused caller leaves
+// nothing.
+func TestTheGatewayKeepsTheDayOfTheLastCall(t *testing.T) {
+	last := filepath.Join(t.TempDir(), "last.json")
+	b := startWith(t, func(y string) string { return y + "last_use: " + last + "\n" })
+	b.brain.missing = true
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	today := time.Now().UTC().Format(time.DateOnly)
+
+	if status, _ := b.rest(t, http.MethodGet, "/v1/brains", "nope", ""); status != http.StatusUnauthorized {
+		t.Fatalf("unknown key: %d", status)
+	}
+	// A key whose holder has no right left is refused, and leaves nothing.
+	gone, _ := keys.Issue(b.keysFile, "ghost", "team/acme", "team-acme", rights.Read)
+	if status, _ := b.rest(t, http.MethodGet, "/v1/brains", gone.Secret, ""); status != http.StatusForbidden {
+		t.Fatalf("no right left: %d", status)
+	}
+	if got, _ := lastuse.Read(last); len(got) != 0 {
+		t.Fatalf("a refused caller was kept: %+v", got)
+	}
+	if status, body := b.rest(t, http.MethodGet, "/v1/brains", k.Secret, ""); status != http.StatusOK {
+		t.Fatalf("%d %s", status, body)
+	}
+	got, err := lastuse.Read(last)
+	if err != nil || len(got) != 1 || got["lfoletti"].Gateway != today || len(got["lfoletti"].Brains) != 0 {
+		t.Fatalf("after a call on the gateway: %+v, %v", got, err)
+	}
+	if status, body := b.rest(t, http.MethodPost, "/v1/add", k.Secret, `{"brain":"team/acme","document_id":"spec-9","title":"Spec","content":"The ledger moves on Sunday."}`); status != http.StatusOK {
+		t.Fatalf("add: %d %s", status, body)
+	}
+	got, _ = lastuse.Read(last)
+	if len(got["lfoletti"].Brains) != 1 || got["lfoletti"].Brains["team/acme"] != today {
+		t.Fatalf("after a call on a brain: %+v", got)
+	}
+}
+
+// The brain's own endpoint counts too: the user was there, on that brain.
+func TestACallOnABrainsOwnEndpointIsKept(t *testing.T) {
+	last := filepath.Join(t.TempDir(), "last.json")
+	b := startWith(t, func(y string) string { return y + "last_use: " + last + "\n" })
+	k, _ := keys.Issue(b.keysFile, "mdupont", "team/acme", "team-acme", rights.Read)
+	other, _ := keys.Issue(b.keysFile, "lfoletti", "team/other", "other", rights.Write)
+	if _, err := b.session(t, "team/acme", other.Secret); err == nil {
+		t.Fatal("a key of another brain was admitted")
+	}
+	if got, _ := lastuse.Read(last); len(got) != 0 {
+		t.Fatalf("a refused caller was kept: %+v", got)
+	}
+	cs, err := b.session(t, "team/acme", k.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	today := time.Now().UTC().Format(time.DateOnly)
+	got, _ := lastuse.Read(last)
+	if len(got) != 1 || got["mdupont"].Gateway != today || got["mdupont"].Brains["team/acme"] != today {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestWithoutLastUseDeclaredNothingIsKept(t *testing.T) {
+	b := start(t)
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	if status, _ := b.rest(t, http.MethodGet, "/v1/brains", k.Secret, ""); status != http.StatusOK {
+		t.Fatalf("%d", status)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(b.keysFile))
+	for _, e := range entries {
+		if e.Name() != "keys.json" && e.Name() != "audit.jsonl" {
+			t.Fatalf("an unexpected file: %s", e.Name())
+		}
 	}
 }

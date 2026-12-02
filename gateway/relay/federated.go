@@ -78,6 +78,7 @@ func (s *Server) holderOf(r *http.Request) (string, int, error) {
 	if len(s.rights().BrainsOf(user)) == 0 {
 		return "", http.StatusForbidden, fmt.Errorf("%s no longer has access to any brain", user)
 	}
+	s.used(user, "")
 	return user, 0, nil
 }
 
@@ -508,6 +509,7 @@ func (s *Server) brainCaller(b rights.Brain, user, name string) (call brainCall,
 			return "", err
 		}
 		s.warm(name)
+		s.used(user, name)
 		return resp.GetResultJson(), nil
 	}
 	return call, func() { _ = conn.Close() }, nil
