@@ -85,6 +85,7 @@ Tranche 18 (23 octobre 2026), réécriture atomique de l'audit et délai court d
 | cmd | secret pas seul sur stdout | `TestKeyIssueAndRevoke` |
 | cmd | erreur d'usage en code 1 | `TestTheCommandLineIsChecked` |
 | cmd | arrêt propre rendu comme erreur | `TestServeListensAndStops` |
+| rights | `personal_keys`, `last_use` et un `keys_file` sur le même chemin | `TestTheFilesOfTheGatewayAreDistinct` |
 | keys (personnelle) | clé pour un nom qui n'est pas un login | `TestAPersonalKeyNeedsAPlainLogin` |
 | keys (personnelle) | deux clés pour une personne ; secret dans le fichier ; clé sans date | `TestAPersonalKeyIsIssuedOnceAndTheFileHoldsNoSecret` |
 | keys (personnelle) | tout secret nomme un porteur | `TestPersonalHolderNamesTheUserBehindASecret` |

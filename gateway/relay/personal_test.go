@@ -1,12 +1,15 @@
 package relay
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/lfoletti/thalamus/gateway/keys"
 	"github.com/lfoletti/thalamus/gateway/lastuse"
@@ -206,5 +209,26 @@ func TestWithoutLastUseDeclaredNothingIsKept(t *testing.T) {
 		if e.Name() != "keys.json" && e.Name() != "audit.jsonl" {
 			t.Fatalf("an unexpected file: %s", e.Name())
 		}
+	}
+}
+
+// On /mcp too, and on a session already open: the key is looked up again at
+// each request, before the cached server, so a revoked key is cut mid-session.
+func TestARevokedPersonalKeyIsCutOnAnOpenSession(t *testing.T) {
+	b, path := withPersonal(t)
+	if _, err := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write); err != nil {
+		t.Fatal(err)
+	}
+	personal, _ := keys.IssuePersonal(path, "lfoletti", time.Now())
+	s := b.federated(t, personal)
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "th_brains"})
+	if err != nil || res.IsError {
+		t.Fatalf("before: %v", err)
+	}
+	if err := keys.RevokePersonal(path, "lfoletti"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: "th_brains"}); err == nil {
+		t.Fatalf("the open session still answers: %+v", res)
 	}
 }

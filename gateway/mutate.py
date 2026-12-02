@@ -1021,6 +1021,12 @@ M = [
  ('cmd/th-gateway/run.go', '\t\tif *dry {\n\t\t\tfmt.Fprintf(out, "would revoke the personal key of %s\\n", user)\n\t\t\tcontinue\n\t\t}', '\t\tif *dry {\n\t\t\tfmt.Fprintf(out, "would revoke the personal key of %s\\n", user)\n\t\t}', 'cmd/th-gateway', 'TestKeySyncRevokesThePersonalKeyOfAUserWithNoBrain', 'a dry run revokes a personal key'),
  ('cmd/th-gateway/run.go', '\tgone, err := stalePersonal(r)\n\tif err != nil {\n\t\treturn err\n\t}', '\tgone, _ := stalePersonal(r)', 'cmd/th-gateway', 'TestKeySyncRevokesThePersonalKeyOfAUserWithNoBrain', 'sync ignores a broken personal file'),
  ('cmd/th-gateway/run.go', ' && slices.Contains([]string{"issue", "renew", "revoke"}, args[2]):', ':', 'cmd/th-gateway', 'TestKeyPersonalRefusals', 'any verb issues a personal key'),
+ ('rights/rights.go', '\tif err := r.checkFiles(); err != nil {', '\tif err := r.checkFiles(); err != nil && false {', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', "the gateway's files may share a path"),
+ ('rights/rights.go', '\tif same(r.PersonalKeys, r.LastUse) {', '\tif false {', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', 'personal keys and last use in one file'),
+ ('rights/rights.go', '\t\t\tif same(path, r.Brains[name].KeysFile) {', '\t\t\tif same(path, r.Brains[name].KeysFile) && false {', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', "a gateway file over an engine's key file"),
+ ('rights/rights.go', 'filepath.Clean(a) == filepath.Clean(b)', 'filepath.Clean(a) == b', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', 'paths compared as written'),
+ ('rights/rights.go', 'a != "" && b != "" && filepath.Clean(a)', 'filepath.Clean(a)', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', 'two undeclared files are the same file'),
+ ('rights/rights.go', 'map[string]string{"personal_keys": r.PersonalKeys, "last_use": r.LastUse}', 'map[string]string{"personal_keys": r.PersonalKeys}', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', "last use over an engine's key file"),
 ]
 
 bad = 0

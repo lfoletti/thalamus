@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -377,7 +378,34 @@ func Parse(data []byte) (*Rights, error) {
 	if r.RetentionDays() < 0 {
 		return nil, errors.New("parse rights file: audit retention_days must not be negative")
 	}
+	if err := r.checkFiles(); err != nil {
+		return nil, fmt.Errorf("parse rights file: %w", err)
+	}
 	return &r, nil
+}
+
+// checkFiles refuses rights that name one path for two kinds of files: the
+// personal keys, the last use, and the key file of an engine. Each is
+// rewritten whole by its owner, so a shared path would lose the other's
+// contents without a word.
+func (r *Rights) checkFiles() error {
+	same := func(a, b string) bool { return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b) }
+	if same(r.PersonalKeys, r.LastUse) {
+		return errors.New("personal_keys and last_use name the same file")
+	}
+	names := make([]string, 0, len(r.Brains))
+	for name := range r.Brains {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		for field, path := range map[string]string{"personal_keys": r.PersonalKeys, "last_use": r.LastUse} {
+			if same(path, r.Brains[name].KeysFile) {
+				return fmt.Errorf("%s and the keys_file of %s name the same file", field, name)
+			}
+		}
+	}
+	return nil
 }
 
 func (r *Rights) checkMember(m string) error {
