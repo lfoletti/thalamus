@@ -640,10 +640,10 @@ func TestListTellsAQuotaFromALongAnswer(t *testing.T) {
 // Past the bound of one aggregate, the engine keeps the groups with the
 // most chunks: prefix and after then filter at the gateway what is left,
 // so the small documents of a very large brain cannot be reached, and a
-// page moves when the counts change. C13 (P2) of the alignment: a cursor
-// in the engine. This test shows the limit; it runs once C13 lands.
+// page moves when the counts change. A known limit: it needs a cursor in
+// the engine. This test shows it, and runs once the engine has one.
 func TestListReachesEveryDocumentPastTheBound(t *testing.T) {
-	t.Skip("C13: past the bound, the small documents of a very large brain are out of reach")
+	t.Skip("known limit: past the bound, the small documents of a very large brain are out of reach")
 	b := conventionBench(t)
 	b.brain.rowDocs, b.brain.byCount = true, true
 	b.brain.rows = []map[string]string{
