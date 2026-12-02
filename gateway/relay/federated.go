@@ -83,23 +83,23 @@ func (s *Server) holderOf(r *http.Request) (string, int, error) {
 }
 
 // admitFederated serves the federated MCP server of the caller, one per key.
-func (s *Server) admitFederated(r *http.Request) (*mcp.Server, int, error) {
+func (s *Server) admitFederated(r *http.Request) (*mcp.Server, string, int, error) {
 	user, status, err := s.holderOf(r)
 	if err != nil {
-		return nil, status, err
+		return nil, "", status, err
 	}
 	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	s.mu.Lock()
 	srv, cached := s.sessions["federated:"+secret]
 	s.mu.Unlock()
 	if cached {
-		return srv, 0, nil
+		return srv, user, 0, nil
 	}
 	srv = s.federatedServer(user)
 	s.mu.Lock()
 	s.sessions["federated:"+secret] = srv
 	s.mu.Unlock()
-	return srv, 0, nil
+	return srv, user, 0, nil
 }
 
 // brainsOf lists the brains the user may read, with the access and whether

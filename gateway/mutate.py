@@ -1027,6 +1027,16 @@ M = [
  ('rights/rights.go', 'filepath.Clean(a) == filepath.Clean(b)', 'filepath.Clean(a) == b', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', 'paths compared as written'),
  ('rights/rights.go', 'a != "" && b != "" && filepath.Clean(a)', 'filepath.Clean(a)', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', 'two undeclared files are the same file'),
  ('rights/rights.go', 'map[string]string{"personal_keys": r.PersonalKeys, "last_use": r.LastUse}', 'map[string]string{"personal_keys": r.PersonalKeys}', 'rights', 'TestTheFilesOfTheGatewayAreDistinct', "last use over an engine's key file"),
+ # A session answers its opener only.
+ ('relay/relay.go', 'if opener, known := s.opener(sid); known && opener != who {', 'if opener, known := s.opener(sid); known && opener != who && false {', 'relay', 'TestASessionAnswersItsOpenerOnly', 'a session answers any caller with a key'),
+ ('relay/relay.go', 'who, sid := r.URL.Path+"\\x00"+user, r.Header.Get("Mcp-Session-Id")', 'who, sid := "\\x00"+user, r.Header.Get("Mcp-Session-Id")', 'relay', 'TestASessionOfABrainAnswersItsOpenerOnly', 'a session of one endpoint is one of the other'),
+ ('relay/relay.go', 'who, sid := r.URL.Path+"\\x00"+user, r.Header.Get("Mcp-Session-Id")', 'who, sid := r.URL.Path+"\\x00"+user[:0], r.Header.Get("Mcp-Session-Id")', 'relay', 'TestASessionAnswersItsOpenerOnly', "a session is its endpoint's, not its user's"),
+ ('relay/relay.go', 'keep: func(opened string) { s.setOpener(opened, who) }}', 'keep: func(opened string) { _ = opened }}', 'relay', 'TestASessionAnswersItsOpenerOnly', 'the opener of a session is not kept'),
+ ('relay/relay.go', '\t\tcase r.Method == http.MethodDelete:\n\t\t\ts.setOpener(sid, "")\n', '\t\tcase r.Method == http.MethodDelete:\n', 'relay', 'TestAnEndedSessionIsForgotten', 'an ended session is kept'),
+ ('relay/relay.go', '\t\tcase r.Method == http.MethodDelete:\n', '\t\tcase true:\n', 'relay', 'TestASessionAnswersItsOpenerOnly', 'any request forgets the opener'),
+ ('relay/relay.go', 'if sid := o.Header().Get("Mcp-Session-Id"); !o.done && sid != "" {', 'if sid := o.Header().Get("Mcp-Session-Id"); sid != "" {', 'relay', 'TestTheOpenerIsKeptWhenTheHeadersLeave', 'the opener is kept at each write'),
+ ('relay/relay.go', 'func (o *opening) WriteHeader(status int) { o.note(); o.ResponseWriter.WriteHeader(status) }', 'func (o *opening) WriteHeader(status int) { o.ResponseWriter.WriteHeader(status) }', 'relay', 'TestTheOpenerIsKeptWhenTheHeadersLeave', 'headers sent alone keep no opener'),
+ ('relay/relay.go', 'func (o *opening) Write(p []byte) (int, error) { o.note(); return o.ResponseWriter.Write(p) }', 'func (o *opening) Write(p []byte) (int, error) { return o.ResponseWriter.Write(p) }', 'relay', 'TestASessionAnswersItsOpenerOnly', 'an answer written without WriteHeader keeps no opener'),
 ]
 
 bad = 0

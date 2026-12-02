@@ -86,6 +86,10 @@ Tranche 18 (23 octobre 2026), réécriture atomique de l'audit et délai court d
 | cmd | erreur d'usage en code 1 | `TestTheCommandLineIsChecked` |
 | cmd | arrêt propre rendu comme erreur | `TestServeListensAndStops` |
 | rights | `personal_keys`, `last_use` et un `keys_file` sur le même chemin | `TestTheFilesOfTheGatewayAreDistinct` |
+| relay (session) | session servie à tout porteur ; ouvreur non gardé, ou gardé après la réponse ; toute requête l'oublie | `TestASessionAnswersItsOpenerOnly` |
+| relay (session) | session d'un point d'accès valable sur l'autre | `TestASessionOfABrainAnswersItsOpenerOnly` |
+| relay (session) | session finie gardée | `TestAnEndedSessionIsForgotten` |
+| relay (session) | ouvreur gardé à chaque écriture ; en-têtes seuls sans ouvreur | `TestTheOpenerIsKeptWhenTheHeadersLeave` |
 | keys (personnelle) | clé pour un nom qui n'est pas un login | `TestAPersonalKeyNeedsAPlainLogin` |
 | keys (personnelle) | deux clés pour une personne ; secret dans le fichier ; clé sans date | `TestAPersonalKeyIsIssuedOnceAndTheFileHoldsNoSecret` |
 | keys (personnelle) | tout secret nomme un porteur | `TestPersonalHolderNamesTheUserBehindASecret` |
