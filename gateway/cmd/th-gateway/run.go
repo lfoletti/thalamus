@@ -27,6 +27,8 @@ const usage = `usage:
   th-gateway key revoke <rights.yaml> <user> <brain>
   th-gateway key list <rights.yaml>
   th-gateway key sync <rights.yaml> [--dry-run]
+  th-gateway key personal issue|renew|revoke <rights.yaml> <user>
+  th-gateway key state <rights.yaml>
   th-gateway serve <rights.yaml> [--listen 127.0.0.1:8787] [--audit audit.jsonl]
   th-gateway login <gateway> [--env ~/.thalamus/env] [--no-browser]
   th-gateway audit <audit.jsonl> [--since YYYY-MM-DD] [--user login] [--brain brain]
@@ -55,6 +57,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = withRights(args[2:], 1, func(r *rights.Rights, a []string) error { return keyList(r, stdout) })
 	case len(args) >= 2 && args[0] == "key" && args[1] == "sync":
 		err = keySync(args[2:], stdout)
+	case len(args) >= 3 && args[0] == "key" && args[1] == "personal" && slices.Contains([]string{"issue", "renew", "revoke"}, args[2]):
+		err = withRights(args[3:], 2, func(r *rights.Rights, a []string) error { return keyPersonal(r, args[2], a[1], stdout) })
+	case len(args) >= 2 && args[0] == "key" && args[1] == "state":
+		err = withRights(args[2:], 1, func(r *rights.Rights, a []string) error { return keyState(r, stdout) })
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
 		fmt.Fprintln(stdout, "th-gateway "+version.String())
 	default:
@@ -257,13 +263,28 @@ func keySync(args []string, out io.Writer) error {
 			}
 		}
 	}
-	if len(plan) == 0 {
+	// A personal key whose holder has no brain left opens nothing: it goes.
+	gone, err := stalePersonal(r)
+	if err != nil {
+		return err
+	}
+	if len(plan) == 0 && len(gone) == 0 {
 		fmt.Fprintln(out, "nothing to do")
 	}
 	for _, a := range plan {
 		if err := act(out, *dry, a.verb, a.b, a.user, a.brain, a.access); err != nil {
 			return err
 		}
+	}
+	for _, user := range gone {
+		if *dry {
+			fmt.Fprintf(out, "would revoke the personal key of %s\n", user)
+			continue
+		}
+		if err := keys.RevokePersonal(r.PersonalKeys, user); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "revoked the personal key of %s\n", user)
 	}
 	return nil
 }
