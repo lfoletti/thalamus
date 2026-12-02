@@ -27,7 +27,7 @@ M = [
  ('keys/keys.go', 'if _, err := authz.Parse(data); err != nil {', 'if _, err := authz.Parse(data); err != nil && false {', 'keys', 'TestAFileTheServerWouldRefuseIsNotWritten', 'a file the server refuses is written'),
  ('keys/keys.go', 'tmp := path + ".tmp"\n\terr := os.WriteFile(tmp, append(data, \'\\n\'), 0o600)\n\tif err == nil {\n\t\terr = os.Rename(tmp, path)\n\t}', 'tmp := path + ".tmp"\n\t_ = tmp\n\terr := os.WriteFile(path, append(data, \'\\n\'), 0o600)', 'keys', 'TestAFailedWriteLeavesTheFileAsItWas', 'the file is written in place'),
  ("relay/relay.go", "if keyBrain != name {", "if false {", "relay", "TestRefusalsHappenBeforeTheBrainIsReached", "a key of another brain is admitted"),
- ('relay/relay.go', 'if !access.AllowsRead() {\n\t\treturn nil, http.StatusForbidden', 'if !access.AllowsRead() && false {\n\t\treturn nil, http.StatusForbidden', 'relay', 'TestRefusalsHappenBeforeTheBrainIsReached', 'a withdrawn right is admitted'),
+ ('relay/relay.go', 'if !access.AllowsRead() {\n\t\treturn nil, "", http.StatusForbidden', 'if !access.AllowsRead() && false {\n\t\treturn nil, "", http.StatusForbidden', 'relay', 'TestRefusalsHappenBeforeTheBrainIsReached', 'a withdrawn right is admitted'),
  ('relay/relay.go', 'if !found || secret == "" {', 'if (!found || secret == "") && false {', 'relay', 'TestRefusalsHappenBeforeTheBrainIsReached', 'no token is admitted'),
  ("relay/relay.go", "\"authorization\", \"Bearer \"+secret", "\"authorization\", \"Bearer op-secret\"", "relay", "TestACallIsRelayedWithTheCallersKeyAndAudited", "the brain sees another key"),
  ("relay/relay.go", "entry.IDs = idsOf(args)", "entry.IDs = nil", "relay", "TestACallIsRelayedWithTheCallersKeyAndAudited", "no ids in the audit"),
@@ -111,7 +111,7 @@ M = [
  ("rights/source.go", "if key != s.failed {", "if false {", "rights", "TestASourceReloadsTheFileWhenItChanges", "a failed change is never reported"),
  ('rights/source.go', 'if key != s.failed {\n\t\ts.failed = key', 'if _ = key; true {', 'rights', 'TestASourceReloadsTheFileWhenItChanges', 'a failed change is reported at every read'),
  ('rights/source.go', 'if bytes.Equal(data, s.data) {\n\t\t\t\treturn s.r\n\t\t\t}', 'if bytes.Equal(data, s.data) && false {\n\t\t\t\treturn s.r\n\t\t\t}', 'rights', 'TestASourceReloadsTheFileWhenItChanges', 'the same text is parsed again'),
- ("relay/relay.go", "return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, cold:", "return &Server{src: rights.Static(src.Current()), audit: a, sessions: map[string]*mcp.Server{}, cold:", "relay", "TestTheRelayFollowsTheRightsFile", "the relay freezes the rights at start"),
+ ("relay/relay.go", "return &Server{src: src, audit: a, sessions:", "return &Server{src: rights.Static(src.Current()), audit: a, sessions:", "relay", "TestTheRelayFollowsTheRightsFile", "the relay freezes the rights at start"),
  ("cmd/th-gateway/run.go", "src.Warn = func(err error) { fmt.Fprintf(errOut, \"th-gateway: %v\\n\", err) }", "", "cmd/th-gateway", "TestServeListensAndStops", "serve does not report a failed change"),
  # tranche 7 : face REST
  ("relay/relay.go", "if strings.HasPrefix(r.URL.Path, \"/v1/\") {", "if false {", "relay", "TestRestListsTheBrains", "the /v1/ routes are not served"),
@@ -975,7 +975,7 @@ M = [
  ('relay/list.go', ' && strings.Contains(err.Error(), "received message larger than max")', '', 'relay', 'TestListTellsAQuotaFromALongAnswer', 'th_list: a quota is taken for a long answer'),
  ('relay/audit.go', '"th_list": true, ', '', 'relay', 'TestListIsAReadAndAuditsItsFailures', 'th_list is a write'),
  ('relay/federated.go', '\ts.addListTool(srv, user)\n', '', 'relay', 'TestGcBrainsListsTheCallersBrains', 'th_list is not served'),
- ('relay/federated.go', '\t\ts.warm(name)\n\t\treturn resp.GetResultJson(), nil', '\t\treturn resp.GetResultJson(), nil', 'relay', 'TestAnyCallThatReachesTheBrainWakesIt', 'brainCaller: a call does not warm the brain'),
+ ('relay/federated.go', '\t\ts.warm(name)\n\t\ts.used(user, name)\n\t\treturn resp.GetResultJson(), nil', '\t\ts.used(user, name)\n\t\treturn resp.GetResultJson(), nil', 'relay', 'TestAnyCallThatReachesTheBrainWakesIt', 'brainCaller: a call does not warm the brain'),
  ('relay/federated.go', 'ArgsJson: string(raw)}, opts...)', 'ArgsJson: string(raw)})', 'relay', 'TestListReadsAnAnswerPastTheDefaultBound', 'brainCaller: the call options are dropped'),
  # Personal keys, last use, key state (C15, lot 2).
  ('keys/personal.go', 'if user == "" || strings.ContainsAny(user, " \\t\\r\\n:/") {', 'if false {', 'keys', 'TestAPersonalKeyNeedsAPlainLogin', 'a personal key for a name that is no login'),
