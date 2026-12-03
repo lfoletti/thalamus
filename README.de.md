@@ -117,6 +117,7 @@ Andere Assistenten nutzen dieselben Werkzeuge über MCP. Der automatische Abruf 
 Jedes Release enthält diese Dateien:
 
 - `thalamus_<version>_<os>_<arch>.tar.gz`: die Binärdateien `th-gateway` und `th-hook`, für macOS und Linux, amd64 und arm64.
+- `thalamus_<version>_windows_amd64.zip`: die Binärdateien `th-gateway.exe` und `th-hook.exe`, für Windows auf amd64. Für das Plugin gibt es noch kein Windows-Archiv.
 - `thalamus-plugin_<version>_<os>_<arch>.tar.gz`: das Claude-Code-Plugin, mit `th-hook` in `bin/`. Starten Sie Claude Code mit `claude --plugin-dir thalamus-plugin`.
 - `thalamus-extension_<version>.zip`: die Chrome-Erweiterung. Entpacken Sie sie, öffnen Sie `chrome://extensions`, schalten Sie den Entwicklermodus ein und klicken Sie dann auf **Entpackte Erweiterung laden**.
 - `checksums.txt`: der SHA-256 jeder Datei.
@@ -226,7 +227,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 - Eine Konvention pro Gehirn: `rights.yaml` deklariert die Naturen, eine Startliste von Themen und die datierten Naturen. `th_add` prüft beim Schreiben die Natur, das Datum, die Id und Beinahe-Kopien. Ein Thema wächst unterwegs: Ein Kurator deklariert es mit einem Dokument `theme:<subject>`, und ein Dokument mit unbekanntem Thema wird mit seinem Vorschlag unter dem Wartethema abgelegt. `th_themes` meldet die Themen, die Vorschläge und die Kandidaten, `th_retheme` verschiebt die Dokumente eines angenommenen Vorschlags, und `th_rename` gibt einem Dokument eine neue Id; `th_get` liefert es weiter unter seinen früheren.
 - Eine Liste eines Gehirns: `th_list` gibt Id, Titel, Natur, Thema, Status und Datum der Dokumente, die der Aufrufer lesen darf, ohne ihren Text, mit Filtern und Seiten; ein Dokument in Prüfung erscheint nur für seinen Autor und die Kuratoren.
 - Ein persönlicher Schlüssel pro Person: ein Schlüssel des Gateways öffnet `/mcp` für alle Gehirne, die die Person lesen darf, wird nur als Hash gespeichert und in einem Schritt erneuert oder widerrufen (`th-gateway key personal`); die Schlüssel pro Gehirn öffnen weiterhin. Das Gateway hält den Tag des letzten Aufrufs jeder Person fest, und `th-gateway key state` sagt, wer was seit wann hält. Eine MCP-Sitzung antwortet nur dem Aufrufer, der sie geöffnet hat.
-- Releases: Archive von `th-gateway`, `th-hook`, dem Plugin und der Erweiterung für macOS und Linux, ein Docker-Image `ghcr.io/lfoletti/thalamus` und `go install`. Siehe die [Releases](https://github.com/lfoletti/thalamus/releases).
+- Releases: Archive von `th-gateway`, `th-hook`, dem Plugin und der Erweiterung für macOS und Linux, `th-gateway.exe` und `th-hook.exe` für Windows, ein Docker-Image `ghcr.io/lfoletti/thalamus` und `go install`. Siehe die [Releases](https://github.com/lfoletti/thalamus/releases).
 
 **Mit CortexDB**
 

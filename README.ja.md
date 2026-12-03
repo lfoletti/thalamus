@@ -117,6 +117,7 @@ Claude Code 用の Thalamus プラグインは、ゲートウェイのツール�
 各リリースには次のファイルがあります。
 
 - `thalamus_<version>_<os>_<arch>.tar.gz`：バイナリ `th-gateway` と `th-hook`。macOS と Linux、amd64 と arm64 用。
+- `thalamus_<version>_windows_amd64.zip`：バイナリ `th-gateway.exe` と `th-hook.exe`。Windows（amd64）用。プラグインの Windows 用アーカイブはまだありません。
 - `thalamus-plugin_<version>_<os>_<arch>.tar.gz`：Claude Code プラグイン。`bin/` に `th-hook` を含みます。`claude --plugin-dir thalamus-plugin` で Claude Code を起動します。
 - `thalamus-extension_<version>.zip`：Chrome 拡張機能。展開し、`chrome://extensions` を開き、デベロッパーモードをオンにしてから、**パッケージ化されていない拡張機能を読み込む**（Load unpacked）をクリックします。
 - `checksums.txt`：各ファイルの SHA-256。
@@ -226,7 +227,7 @@ docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus
 - ブレインごとの規約：`rights.yaml` が性質、テーマの初期リスト、日付付きの性質を宣言します。`th_add` は書き込み時に性質、日付、id、ほぼ同一のコピーを確認します。テーマはその場で増やせます。キュレーターが `theme:<subject>` ドキュメントで宣言し、テーマが未知のドキュメントは提案とともに未分類のテーマに置かれます。`th_themes` はテーマ、提案、候補を報告し、`th_retheme` は受け入れた提案のドキュメントを移動し、`th_rename` はドキュメントに新しい id を付けます。`th_get` は以前の id でもそのドキュメントを返します。
 - ブレインの一覧：`th_list` は、呼び出し元が読めるドキュメントの id、タイトル、性質、テーマ、状態、日付を本文なしで返します。フィルターとページ送りがあり、レビュー中のドキュメントは、その作成者とキュレーターにのみ表示されます。
 - ユーザーごとの個人キー：ゲートウェイのキー1つで、そのユーザーが読めるすべてのブレインに対して `/mcp` を開けます。キーはハッシュとしてのみ保存され、1回の操作で更新または失効できます（`th-gateway key personal`）。ブレインごとのキーも引き続き使えます。ゲートウェイは各ユーザーの最後の呼び出しの日付を保持し、`th-gateway key state` は誰が何をいつから持っているかを示します。MCP セッションは、それを開いた呼び出し元にのみ応答します。
-- リリース：macOS と Linux 用の `th-gateway`、`th-hook`、プラグイン、拡張機能のアーカイブ、Docker イメージ `ghcr.io/lfoletti/thalamus`、そして `go install`。[リリース](https://github.com/lfoletti/thalamus/releases)を参照してください。
+- リリース：macOS と Linux 用の `th-gateway`、`th-hook`、プラグイン、拡張機能のアーカイブ、Windows 用の `th-gateway.exe` と `th-hook.exe`、Docker イメージ `ghcr.io/lfoletti/thalamus`、そして `go install`。[リリース](https://github.com/lfoletti/thalamus/releases)を参照してください。
 
 **CortexDB とともに**
 
