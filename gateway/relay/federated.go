@@ -427,10 +427,22 @@ func (s *Server) recall(ctx context.Context, user string, args recallArgs) (reca
 	sort.Strings(brains)
 	sort.Strings(read)
 	read = slices.Compact(read)
-	entry := Entry{User: user, Tool: "th_recall", OK: true, IDs: map[string]any{"brains": brains, "knowledge_ids": read, "denied": refusals}}
+	entry := Entry{User: user, Tool: "th_recall", OK: true, IDs: map[string]any{"brains": brains, "knowledge_ids": read, "denied": refusals, "query": clip(args.Query, maxAuditQuery)}}
 	s.note(entry)
 	results := append(fuse(slices.Concat(synths...), syntheses, "synthesis"), fuse(slices.Concat(lists...), args.TopK, "")...)
 	return recallResult{Results: results, Skipped: skips, Attribution: s.noticesFor(contributors(results), lang)}, nil
+}
+
+// maxAuditQuery is how many characters of a recall's question its named
+// audit line keeps. A counted read keeps none.
+const maxAuditQuery = 500
+
+// clip cuts text to its first n characters.
+func clip(text string, n int) string {
+	if r := []rune(text); len(r) > n {
+		return string(r[:n])
+	}
+	return text
 }
 
 // grantsFor chooses the brains a federated tool asks: every brain the
