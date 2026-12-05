@@ -1056,3 +1056,53 @@ func TestGcRecallAsksABrainOnceAndAuditsARefusedKey(t *testing.T) {
 		t.Fatalf("audit: %+v", lines)
 	}
 }
+
+// A recall that leaves a named line keeps the question in it, as received.
+func TestTheNamedRecallLineKeepsTheQuestion(t *testing.T) {
+	if got := namedRecallQuery(t, "  When does the ledger move?"); got != "  When does the ledger move?" {
+		t.Fatalf("query %q", got)
+	}
+}
+
+// A question longer than 500 characters is kept cut to its first 500.
+func TestTheNamedRecallLineCutsALongQuestion(t *testing.T) {
+	long := strings.Repeat("é", 600)
+	if got := namedRecallQuery(t, long); got != long[:2*500] {
+		t.Fatalf("long query: %d bytes", len(fmt.Sprint(got)))
+	}
+}
+
+// namedRecallQuery asks th_recall on team/acme, whose reads are named, and
+// returns the question its audit line keeps.
+func namedRecallQuery(t *testing.T, q string) any {
+	t.Helper()
+	b := start(t)
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	b.brain.hits = map[string][]fakeHit{"team-acme": {{"a-1", "Ledger plan", "The ledger moves on Sunday."}}}
+	mustCall(t, b.federated(t, k.Secret), "th_recall", map[string]any{"query": q})
+	lines := b.auditLines(t)
+	if len(lines) != 1 || lines[0]["user"] != "lfoletti" {
+		t.Fatalf("audit: %+v", lines)
+	}
+	return lines[0]["ids"].(map[string]any)["query"]
+}
+
+// A recall over brains whose reads are counted keeps nothing of the
+// question: the count line names no one and holds no text.
+func TestACountedRecallKeepsNoQuestion(t *testing.T) {
+	b := startWith(t, func(y string) string { return strings.ReplaceAll(y, "    audit_reads: true\n", "") })
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	b.brain.hits = map[string][]fakeHit{"team-acme": {{"a-1", "Ledger plan", "The ledger moves on Sunday."}}}
+	s := b.federated(t, k.Secret)
+	mustCall(t, s, "th_recall", map[string]any{"query": "secret question"})
+	if err := b.a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(b.audit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"tool":"reads"`) || strings.Contains(string(data), "secret question") || strings.Contains(string(data), "lfoletti") {
+		t.Fatalf("audit: %s", data)
+	}
+}
