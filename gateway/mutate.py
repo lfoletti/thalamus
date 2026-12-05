@@ -52,7 +52,7 @@ M = [
  ("relay/federated.go", "if !readable[name] {", "if false {", "relay", "TestGcRecallFusesTheBrains", "a brain the caller may not read is asked"),
  ("relay/federated.go", "grants = kept", "_ = kept", "relay", "TestGcRecallCanBeRestrictedToSomeBrains", "the restriction to brains is ignored"),
  ("relay/federated.go", "if collection != \"\" {\n\t\treq[\"collection\"] = collection\n\t}", "req[\"collection\"] = collection", "relay", "TestGcRecallCanBeRestrictedToSomeBrains", "a collection is sent for a whole-server brain"),
- ("relay/federated.go", "entry := Entry{User: user, Tool: \"th_recall\", OK: true, IDs: map[string]any{\"brains\": brains, \"knowledge_ids\": read, \"denied\": refusals}}", "entry := Entry{User: user, Tool: \"th_recall\", OK: true}", "relay", "TestGcRecallFusesTheBrains", "th_recall is audited without ids"),
+ ("relay/federated.go", "entry := Entry{User: user, Tool: \"th_recall\", OK: true, IDs: map[string]any{\"brains\": brains, \"knowledge_ids\": read, \"denied\": refusals, \"query\": clip(args.Query, maxAuditQuery)}}", "entry := Entry{User: user, Tool: \"th_recall\", OK: true}", "relay", "TestGcRecallFusesTheBrains", "th_recall is audited without ids"),
  ('relay/federated.go', 'a.skips = []skipped{{Brain: name, Reason: err.Error()}}', '_ = err', 'relay', 'TestGcRecallFusesTheBrains', 'a skipped brain is not reported'),
  ("relay/federated.go", "_, err := keys.SecretOf(s.rights().Brains[g.Brain].KeysFile, user, g.Brain)", "var err error", "relay", "TestGcBrainsListsTheCallersBrains", "th_brains says every brain has a key"),
  ("relay/federated.go", "if strings.TrimSpace(args.Query) == \"\" {", "if false {", "relay", "TestGcRecallFusesTheBrains", "an empty query is asked"),
@@ -1064,6 +1064,12 @@ M = [
  ("cmd/th-gateway/run.go", "return ip != nil && ip.IsLoopback()", "return ip != nil", "cmd/th-gateway", "TestServeRefusesPlainHTTPOffLoopback", "any address counts as loopback"),
  ("cmd/th-gateway/run.go", "err = srv.ServeTLS(lis, *certFile, *keyFile)", "err = srv.Serve(lis)", "cmd/th-gateway", "TestServeSpeaksTLS", "a certificate given, plain HTTP served"),
  ("cmd/th-gateway/run.go", "scheme = \"https\"", "scheme = \"http\"", "cmd/th-gateway", "TestServeSpeaksTLS", "the address printed says http"),
+ # Audit de la question (5 décembre 2026) : la ligne nominative d'un rappel garde la question, coupée à 500 caractères ; une lecture comptée n'en garde rien.
+ ('relay/federated.go', ', "query": clip(args.Query, maxAuditQuery)}}', '}}', 'relay', 'TestTheNamedRecallLineKeepsTheQuestion', 'the named recall line drops the question'),
+ ('relay/federated.go', 'if r := []rune(text); len(r) > n {', 'if r := []rune(text); len(r) > n && false {', 'relay', 'TestTheNamedRecallLineCutsALongQuestion', 'a long question is kept whole'),
+ ('relay/federated.go', 'return string(r[:n])', 'return text[:n]', 'relay', 'TestTheNamedRecallLineCutsALongQuestion', 'the question is cut in bytes, not characters'),
+ ('relay/federated.go', 'const maxAuditQuery = 500', 'const maxAuditQuery = 501', 'relay', 'TestTheNamedRecallLineCutsALongQuestion', 'the cut is not at 500 characters'),
+ ('relay/audit.go', 'if len(named) == 0 {\n\t\treturn refusals, counted', 'if false {\n\t\treturn refusals, counted', 'relay', 'TestACountedRecallKeepsNoQuestion', 'a counted recall leaves a named line with the question'),
 ]
 
 bad = 0
