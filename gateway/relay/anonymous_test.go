@@ -2,13 +2,16 @@ package relay
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/lfoletti/thalamus/gateway/keys"
+	"github.com/lfoletti/thalamus/gateway/lastuse"
 	"github.com/lfoletti/thalamus/gateway/rights"
 )
 
@@ -59,7 +62,12 @@ func TestACallWithoutAKeyIsServedAsTheAnonymousLogin(t *testing.T) {
 	if res := mustCall(t, s, "th_add", map[string]any{"brain": "team/acme", "content": "x"}); !res.IsError || !strings.Contains(text(res), "may not write") {
 		t.Fatalf("th_add: %+v", res)
 	}
-	// A caller with a key is still known by it, and not marked anonymous.
+	// A call with a key of the anonymous login is marked anonymous too.
+	mustCall(t, b.federated(t, k.Secret), "th_recall", map[string]any{"query": "ledger"})
+	if lines := b.auditLines(t); lines[len(lines)-1]["anonymous"] != true {
+		t.Fatalf("anonymous login's key: %+v", lines[len(lines)-1])
+	}
+	// A caller with another key is still known by it, and not marked anonymous.
 	kl, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
 	mustCall(t, b.federated(t, kl.Secret), "th_recall", map[string]any{"query": "ledger", "brains": []string{"team/acme"}})
 	lines := b.auditLines(t)
@@ -79,6 +87,7 @@ func TestOnlyACallWithoutAnAuthorizationHeaderToMcpIsAnonymous(t *testing.T) {
 		want               int
 	}{
 		{"no header", "/mcp", "", http.StatusOK},
+		{"empty header", "/mcp", "empty", http.StatusUnauthorized},
 		{"empty bearer", "/mcp", "Bearer ", http.StatusUnauthorized},
 		{"unknown key", "/mcp", "Bearer nope", http.StatusUnauthorized},
 		{"another scheme", "/mcp", "Basic eDp5", http.StatusUnauthorized},
@@ -92,7 +101,11 @@ func TestOnlyACallWithoutAnAuthorizationHeaderToMcpIsAnonymous(t *testing.T) {
 		req, _ := http.NewRequest(method, b.url+c.path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
-		if c.header != "" {
+		switch c.header {
+		case "":
+		case "empty":
+			req.Header["Authorization"] = []string{""}
+		default:
 			req.Header.Set("Authorization", c.header)
 		}
 		resp, err := http.DefaultClient.Do(req)
@@ -106,23 +119,94 @@ func TestOnlyACallWithoutAnAuthorizationHeaderToMcpIsAnonymous(t *testing.T) {
 	}
 }
 
-// The anonymous server follows the rights: when the file names another
-// login, a keyless call is served as the new one, not from a cached server.
-func TestTheAnonymousServerFollowsTheLogin(t *testing.T) {
+// The anonymous caller follows the rights: when the file names another
+// login, a keyless call is served as the new one.
+func TestTheAnonymousCallerFollowsTheLogin(t *testing.T) {
 	b := anonymousBench(t)
-	s := New(rights.Static(b.rights), b.a)
-	req, _ := http.NewRequest(http.MethodPost, "/mcp", nil)
-	srv1, first, _, err := s.admitFederated(req)
-	if err != nil || first != "mdupont" {
-		t.Fatalf("first: %q %v", first, err)
+	brains := func() string {
+		got := decode[[]struct {
+			Brain string `json:"brain"`
+		}](t, mustCall(t, b.keyless(t), "th_brains", nil))
+		var names []string
+		for _, g := range got {
+			names = append(names, g.Brain)
+		}
+		return strings.Join(names, ",")
 	}
-	b.rights.Anonymous = "lfoletti"
-	srv2, second, _, err := s.admitFederated(req)
-	if err != nil || second != "lfoletti" || srv2 == srv1 {
-		t.Fatalf("second: %q %v", second, err)
+	if got := brains(); got != "team/acme" {
+		t.Fatalf("mdupont: %s", got)
 	}
-	if again, _, _, _ := s.admitFederated(req); again != srv2 {
-		t.Fatal("the anonymous server is not kept")
+	other := b.rights.Brains["team/other"]
+	other.Readers = []string{"user:guest"}
+	b.rights.Brains["team/other"] = other
+	b.rights.Anonymous = "guest"
+	if got := brains(); got != "team/other" {
+		t.Fatalf("guest: %s", got)
+	}
+}
+
+// A keyless caller keeps no session: the answer to initialize carries no
+// session id, and a keyless request that names the session of a keyed
+// caller is served as the anonymous login, not in that session.
+func TestAKeylessCallerKeepsNoSession(t *testing.T) {
+	b := anonymousBench(t)
+	post := func(body, sid, header string) (*http.Response, string) {
+		req, _ := http.NewRequest(http.MethodPost, b.url+"/mcp", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if sid != "" {
+			req.Header.Set("Mcp-Session-Id", sid)
+		}
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return resp, string(data)
+	}
+	init := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	if r, _ := post(init, "", ""); r.StatusCode != http.StatusOK || r.Header.Get("Mcp-Session-Id") != "" {
+		t.Fatalf("keyless: %d, session %q", r.StatusCode, r.Header.Get("Mcp-Session-Id"))
+	}
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	keyed, _ := post(init, "", "Bearer "+k.Secret)
+	sid := keyed.Header.Get("Mcp-Session-Id")
+	if keyed.StatusCode != http.StatusOK || sid == "" {
+		t.Fatalf("keyed: %d, session %q", keyed.StatusCode, sid)
+	}
+	r, body := post(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"th_brains","arguments":{}}}`, sid, "")
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, `\"access\":\"read\"`) || strings.Contains(body, "write") {
+		t.Fatalf("keyless in a keyed session: %d %s", r.StatusCode, body)
+	}
+}
+
+// The keys of the anonymous login are handed to no one: /v1/login refuses
+// the identity whose login it is.
+func TestLoginRefusesTheAnonymousLogin(t *testing.T) {
+	b := anonymousBench(t)
+	p := newIDP(t)
+	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true, Domain: "acme.example"}
+	if status, body := b.rest(t, http.MethodPost, "/v1/login", p.token(t, "mdupont@acme.example"), ""); status != http.StatusForbidden || !strings.Contains(body, "anonymous login") {
+		t.Fatalf("%d %s", status, body)
+	}
+	if status, _ := b.rest(t, http.MethodPost, "/v1/login", p.token(t, "lfoletti@acme.example"), ""); status != http.StatusOK {
+		t.Fatalf("another login: %d", status)
+	}
+}
+
+// The gateway keeps the day of the anonymous login's last call.
+func TestTheAnonymousLoginsLastCallIsKept(t *testing.T) {
+	last := filepath.Join(t.TempDir(), "last.json")
+	b := startWith(t, func(y string) string {
+		return strings.Replace(y, "groups: {}", "groups: {}\nanonymous: mdupont\nlast_use: "+last, 1)
+	})
+	mustCall(t, b.keyless(t), "th_brains", nil)
+	if got, _ := lastuse.Read(last); got["mdupont"].Gateway == "" {
+		t.Fatalf("last use: %+v", got)
 	}
 }
 

@@ -90,6 +90,13 @@ func (s *Server) Handler() http.Handler {
 		srv, _ := r.Context().Value(ctxKey{}).(*mcp.Server)
 		return srv
 	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
+	// A keyless caller keeps no session: each request is served with a
+	// temporary one, so that no one, without a key, can fill the gateway with
+	// sessions or join another caller's.
+	stateless := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		srv, _ := r.Context().Value(ctxKey{}).(*mcp.Server)
+		return srv
+	}, &mcp.StreamableHTTPOptions{JSONResponse: true, Stateless: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > maxBody {
 			http.Error(w, fmt.Sprintf("request body over %d bytes", maxBody), http.StatusRequestEntityTooLarge)
@@ -98,6 +105,12 @@ func (s *Server) Handler() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			s.serveREST(w, r)
+			return
+		}
+		if user := s.anonymousOf(r); user != "" {
+			s.used(user, "")
+			srv := s.federatedOf("anonymous:"+user, user, true)
+			stateless.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, srv)))
 			return
 		}
 		admit := s.admit

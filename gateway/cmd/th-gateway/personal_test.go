@@ -239,3 +239,20 @@ func TestKeySyncRevokesThePersonalKeyOfAUserWithNoBrain(t *testing.T) {
 		t.Fatalf("sync with a broken personal file: %d %q", code, errOut)
 	}
 }
+
+// The anonymous login gets no personal key: its keys are no one's.
+func TestKeyPersonalRefusesTheAnonymousLogin(t *testing.T) {
+	rightsPath, _, personal, _ := withPersonal(t)
+	data, _ := os.ReadFile(rightsPath)
+	text := strings.Replace(string(data), "acme: [mdupont, lfoletti]", "acme: [mdupont, lfoletti]\n  visitors: [guest]", 1)
+	text = strings.Replace(text, "readers: [group:acme]", "readers: [group:acme, group:visitors]", 1) + "anonymous: guest\n"
+	if err := os.WriteFile(rightsPath, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := call(t, "key", "personal", "issue", rightsPath, "guest"); code != 1 || out != "" || !strings.Contains(errOut, "anonymous login") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	if _, err := os.Stat(personal); !os.IsNotExist(err) {
+		t.Fatal("a refused issue wrote the file")
+	}
+}
