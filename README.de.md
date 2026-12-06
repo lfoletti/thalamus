@@ -205,7 +205,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 
 ## Roadmap
 
-**Erledigt** (6. Dezember 2026, Release 0.9.1)
+**Erledigt** (6. Dezember 2026, Release 0.9.2)
 
 - Rechte, Schlüssel und ein MCP-Endpunkt pro Gehirn.
 - Föderierter Abruf über die Gehirne, die eine Person lesen darf, mit der Quelle jedes Auszugs.
@@ -228,6 +228,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 - Eine Liste eines Gehirns: `th_list` gibt Id, Titel, Natur, Thema, Status und Datum der Dokumente, die der Aufrufer lesen darf, ohne ihren Text, mit Filtern und Seiten; ein Dokument in Prüfung erscheint nur für seinen Autor und die Kuratoren.
 - Ein persönlicher Schlüssel pro Person: ein Schlüssel des Gateways öffnet `/mcp` für alle Gehirne, die die Person lesen darf, wird nur als Hash gespeichert und in einem Schritt erneuert oder widerrufen (`th-gateway key personal`); die Schlüssel pro Gehirn öffnen weiterhin. Das Gateway hält den Tag des letzten Aufrufs jeder Person fest, und `th-gateway key state` sagt, wer was seit wann hält. Eine MCP-Sitzung antwortet nur dem Aufrufer, der sie geöffnet hat.
 - Ein gehärtetes Gateway: Die Anmeldung prüft `email_verified` und `nbf`, und mit `strip_domain` die Domain der Person; `top_k` und die Anfragekörper sind begrenzt; `serve` spricht TLS, und unverschlüsseltes HTTP nur auf der Loopback-Schnittstelle oder mit `--plain-http`.
+- Lesen ohne Schlüssel: `anonymous: <login>` in `rights.yaml` bedient einen Aufruf von `/mcp` ohne Schlüssel als diesen Login, der nur liest, ohne gespeicherte Sitzung, seine Audit-Zeilen als `anonymous` markiert. Ein Gehirn kann `instructions` angeben, die `/mcp` bei `initialize` jedem Aufrufer gibt, der es liest.
 - Releases: Archive von `th-gateway`, `th-hook`, dem Plugin und der Erweiterung für macOS und Linux, `th-gateway.exe` und `th-hook.exe` für Windows, ein Docker-Image `ghcr.io/lfoletti/thalamus` und `go install`. Siehe die [Releases](https://github.com/lfoletti/thalamus/releases).
 
 **Mit CortexDB**
