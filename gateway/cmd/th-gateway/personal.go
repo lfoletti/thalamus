@@ -29,6 +29,9 @@ func keyPersonal(r *rights.Rights, verb, user string, out io.Writer) error {
 		fmt.Fprintf(out, "revoked the personal key of %s\n", user)
 		return nil
 	}
+	if user == r.Anonymous {
+		return fmt.Errorf("%s is the anonymous login: no personal key issued", user)
+	}
 	if len(r.BrainsOf(user)) == 0 {
 		return fmt.Errorf("%s has access to no brain: no personal key issued", user)
 	}

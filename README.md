@@ -205,7 +205,7 @@ With an `identity` block in `rights.yaml`, `th-gateway login http://127.0.0.1:87
 
 ## Roadmap
 
-**Done** (2 December 2026, release 0.9.0)
+**Done** (6 December 2026, release 0.9.2)
 
 - Rights, keys and one MCP endpoint per brain.
 - Federated recall over the brains that a person may read, with the source of each extract.
@@ -227,6 +227,8 @@ With an `identity` block in `rights.yaml`, `th-gateway login http://127.0.0.1:87
 - A convention per brain: `rights.yaml` declares the natures, a seed list of themes and the dated natures. `th_add` checks the nature, the date, the id and near copies at write time. A theme grows on the fly: a curator declares it with a `theme:<subject>` document, and a document whose theme is unknown is filed under the unsorted theme with its proposal. `th_themes` reports the themes, the proposals and the candidates, `th_retheme` moves the documents of an accepted proposal, and `th_rename` gives a document a new id, which `th_get` still serves under its former ones.
 - A listing of a brain: `th_list` gives the id, title, nature, theme, status and date of the documents the caller may read, without their text, with filters and pages; a document under review is listed to its author and to the curators.
 - A personal key per person: one key of the gateway opens `/mcp` for all the brains the person may read, is kept as a hash, and is renewed or revoked in one step (`th-gateway key personal`); the keys per brain still open. The gateway keeps the day of each person's last call, and `th-gateway key state` says who holds what and since when. An MCP session answers only the caller who opened it.
+- A hardened gateway: the login checks `email_verified` and `nbf`, and with `strip_domain` the domain of the person; `top_k` and the request bodies are bounded; `serve` speaks TLS, and plain HTTP only on the loopback or with `--plain-http`.
+- Reading without a key: `anonymous: <login>` in `rights.yaml` serves a call to `/mcp` that carries no key as that read-only login, with no session kept, its audit lines marked `anonymous`. A brain may declare `instructions`, which `/mcp` gives at `initialize` to every caller who reads it.
 - Releases: archives of `th-gateway`, `th-hook`, the plugin and the extension for macOS and Linux, `th-gateway.exe` and `th-hook.exe` for Windows, a Docker image `ghcr.io/lfoletti/thalamus`, and `go install`. See the [releases](https://github.com/lfoletti/thalamus/releases).
 
 **With CortexDB**

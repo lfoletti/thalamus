@@ -205,7 +205,7 @@ docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfolett
 
 ## 로드맵
 
-**완료** (2026년 12월 2일, 릴리스 0.9.0)
+**완료** (2026년 12월 6일, 릴리스 0.9.2)
 
 - 권한, 키, 브레인마다 MCP 엔드포인트 하나.
 - 한 사람이 읽을 수 있는 브레인들에 대한 연합 리콜. 각 발췌에 출처가 붙습니다.
@@ -227,6 +227,8 @@ docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfolett
 - 브레인별 규약: `rights.yaml`이 성격, 주제의 시작 목록, 날짜가 필요한 성격을 선언합니다. `th_add`는 쓰기 시점에 성격, 날짜, id, 거의 같은 사본을 확인합니다. 주제는 즉석에서 늘어납니다. 큐레이터가 `theme:<subject>` 문서로 선언하고, 주제를 알 수 없는 문서는 제안과 함께 미분류 주제에 놓입니다. `th_themes`는 주제, 제안, 후보를 보고하고, `th_retheme`은 수락된 제안의 문서를 옮기며, `th_rename`은 문서에 새 id를 부여합니다. `th_get`은 이전 id로도 그 문서를 계속 제공합니다.
 - 브레인 목록: `th_list`는 호출자가 읽을 수 있는 문서의 id, 제목, 성격, 주제, 상태, 날짜를 본문 없이 돌려줍니다. 필터와 페이지가 있으며, 검토 중인 문서는 작성자와 큐레이터에게만 보입니다.
 - 사용자별 개인 키: 게이트웨이의 키 하나로 그 사용자가 읽을 수 있는 모든 브레인에 대해 `/mcp`를 엽니다. 키는 해시로만 보관되며, 한 번에 갱신하거나 폐기할 수 있습니다(`th-gateway key personal`). 브레인별 키도 계속 쓸 수 있습니다. 게이트웨이는 각 사용자의 마지막 호출 날짜를 보관하고, `th-gateway key state`는 누가 무엇을 언제부터 가지고 있는지 알려줍니다. MCP 세션은 그 세션을 연 호출자에게만 응답합니다.
+- 강화된 게이트웨이: 로그인은 `email_verified`와 `nbf`를 확인하고, `strip_domain`일 때는 그 사람의 도메인도 확인합니다. `top_k`와 요청 본문에는 상한이 있습니다. `serve`는 TLS로 통신하며, 암호화되지 않은 HTTP는 루프백에서만 또는 `--plain-http`를 지정했을 때만 씁니다.
+- 키 없는 읽기: `rights.yaml`의 `anonymous: <login>`은 키 없이 `/mcp`를 부르는 호출을 읽기 전용인 그 로그인으로 처리합니다. 세션은 유지하지 않으며, 감사 줄에는 `anonymous`가 표시됩니다. 브레인은 `instructions`를 선언할 수 있고, `/mcp`는 `initialize` 때 그 브레인을 읽을 수 있는 모든 호출자에게 이를 전달합니다.
 - 릴리스: macOS와 Linux용 `th-gateway`, `th-hook`, 플러그인, 확장 프로그램의 아카이브, Windows용 `th-gateway.exe`와 `th-hook.exe`, Docker 이미지 `ghcr.io/lfoletti/thalamus`, 그리고 `go install`. [릴리스](https://github.com/lfoletti/thalamus/releases)를 참조하십시오.
 
 **CortexDB와 함께**
