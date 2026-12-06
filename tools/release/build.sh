@@ -3,8 +3,11 @@
 #   sh tools/release/build.sh <version> <out-dir>
 # For each platform: thalamus_<version>_<os>_<arch>.tar.gz (th-gateway,
 # th-hook) and thalamus-plugin_<version>_<os>_<arch>.tar.gz (the Claude Code
-# plugin with th-hook in plugin/bin). Once: thalamus-extension_<version>.zip
-# (the Chrome extension) and checksums.txt (SHA-256 of each archive).
+# plugin with th-hook in plugin/bin). For Windows on amd64:
+# thalamus_<version>_windows_amd64.zip (th-gateway.exe, th-hook.exe), without
+# a plugin archive, because the plugin starts th-hook with shell scripts.
+# Once: thalamus-extension_<version>.zip (the Chrome extension) and
+# checksums.txt (SHA-256 of each archive).
 # The gateway is pure Go, so CGO_ENABLED=0 cross-compiles every platform. The
 # version goes into the binaries: th-gateway version and GET /v1/version say it.
 set -eu
@@ -42,6 +45,15 @@ for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
 	cp "$root/LICENSE" "$plug/"
 	tar -C "$work/plugin_${os}_${arch}" -czf "$out/thalamus-plugin_${version}_${os}_${arch}.tar.gz" thalamus-plugin
 done
+
+win="thalamus_${version}_windows_amd64"
+mkdir -p "$work/$win"
+for cmd in th-gateway th-hook; do
+	(cd "$root/gateway" && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+		go build -trimpath -ldflags="-s -w -X github.com/lfoletti/thalamus/gateway/version.Tag=$version" -o "$work/$win/$cmd.exe" "./cmd/$cmd")
+done
+cp "$root/LICENSE" "$root/README.md" "$work/$win/"
+(cd "$work" && zip -qr "$out/$win.zip" "$win")
 
 ext="$work/thalamus-extension"
 mkdir -p "$ext"

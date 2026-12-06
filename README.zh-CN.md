@@ -117,6 +117,7 @@ Claude Code 的 Thalamus 插件在网关的工具之外增加了一个钩子。�
 每个版本包含以下文件：
 
 - `thalamus_<version>_<os>_<arch>.tar.gz`：二进制文件 `th-gateway` 和 `th-hook`，适用于 macOS 和 Linux，amd64 和 arm64。
+- `thalamus_<version>_windows_amd64.zip`：二进制文件 `th-gateway.exe` 和 `th-hook.exe`，适用于 Windows（amd64）。插件暂无 Windows 归档文件。
 - `thalamus-plugin_<version>_<os>_<arch>.tar.gz`：Claude Code 插件，`bin/` 中带有 `th-hook`。用 `claude --plugin-dir thalamus-plugin` 启动 Claude Code。
 - `thalamus-extension_<version>.zip`：Chrome 扩展。解压后打开 `chrome://extensions`，开启开发者模式，然后点击 **Load unpacked**（加载已解压的扩展程序）。
 - `checksums.txt`：每个文件的 SHA-256。
@@ -226,7 +227,7 @@ docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfolett
 - 每个大脑的约定：`rights.yaml` 声明性质、主题的初始列表和需要日期的性质。`th_add` 在写入时检查性质、日期、id 和近似副本。主题可以随时增加：馆员用 `theme:<subject>` 文档声明主题，主题未知的文档连同其提议归入待分类主题。`th_themes` 报告主题、提议和候选，`th_retheme` 移动已接受提议的文档，`th_rename` 为文档赋予新的 id，`th_get` 仍可按其旧 id 提供该文档。
 - 大脑的列表：`th_list` 返回调用者可读文档的 id、标题、性质、主题、状态和日期，不含正文，支持筛选和分页；审阅中的文档只对其作者和馆员列出。
 - 每人一个个人 key：网关的一个 key 即可为此人可读的所有大脑打开 `/mcp`，只以哈希保存，可一步续期或吊销（`th-gateway key personal`）；按大脑签发的 key 仍然可用。网关记录每人最后一次调用的日期，`th-gateway key state` 说明谁自何时起持有什么。MCP 会话只应答打开它的调用者。
-- 发布：适用于 macOS 和 Linux 的 `th-gateway`、`th-hook`、插件和扩展的归档文件，Docker 镜像 `ghcr.io/lfoletti/thalamus`，以及 `go install`。参见[发布页面](https://github.com/lfoletti/thalamus/releases)。
+- 发布：适用于 macOS 和 Linux 的 `th-gateway`、`th-hook`、插件和扩展的归档文件，适用于 Windows 的 `th-gateway.exe` 和 `th-hook.exe`，Docker 镜像 `ghcr.io/lfoletti/thalamus`，以及 `go install`。参见[发布页面](https://github.com/lfoletti/thalamus/releases)。
 
 **与 CortexDB 协作**
 
