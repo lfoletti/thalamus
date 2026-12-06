@@ -33,6 +33,8 @@ type Entry struct {
 	IDs    map[string]any `json:"ids,omitempty"`
 	OK     bool           `json:"ok"`
 	Error  string         `json:"error,omitempty"`
+	// Anonymous marks a call of the anonymous login, made without a key.
+	Anonymous bool `json:"anonymous,omitempty"`
 	// Denied marks an error that is the refusal of a key; it is not written.
 	Denied bool `json:"-"`
 }

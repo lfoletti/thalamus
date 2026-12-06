@@ -83,6 +83,12 @@ func (s *Server) serveLogin(w http.ResponseWriter, r *http.Request) {
 		restError(w, http.StatusUnauthorized, err)
 		return
 	}
+	if login == s.rights().Anonymous {
+		// The keys of the anonymous login serve every keyless caller: they
+		// are no one's to hold.
+		restError(w, http.StatusForbidden, fmt.Errorf("%s is the anonymous login: its keys are handed to no one", login))
+		return
+	}
 	grants := s.rights().BrainsOf(login)
 	if len(grants) == 0 {
 		restError(w, http.StatusForbidden, fmt.Errorf("%s has no brain in the rights", login))

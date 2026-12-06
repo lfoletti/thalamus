@@ -36,6 +36,9 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[string]*mcp.Server
+	// latest is, per federated caller, the key under which its current
+	// server is kept in sessions; an older server is dropped.
+	latest map[string]string
 	// Who opened each MCP session, by session id: endpoint and user.
 	openers map[string]string
 	// The verifier of the identity block, rebuilt when the block changes.
@@ -61,7 +64,7 @@ func (s *Server) used(user, brain string) {
 
 // New makes a relay for the brains of r, auditing to a.
 func New(src *rights.Source, a *Audit) *Server {
-	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, openers: map[string]string{}, cold: map[string]time.Time{}, now: time.Now}
+	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, latest: map[string]string{}, openers: map[string]string{}, cold: map[string]time.Time{}, now: time.Now}
 }
 
 // rights is the rights file as of now: the source reads it again when it
@@ -70,7 +73,11 @@ func (s *Server) rights() *rights.Rights { return s.src.Current() }
 
 // note is the one way to the audit: the policy of the current rights says
 // what the call leaves there.
-func (s *Server) note(e Entry) { _ = s.audit.Note(e, s.rights()) }
+func (s *Server) note(e Entry) {
+	r := s.rights()
+	e.Anonymous = r.Anonymous != "" && e.User == r.Anonymous
+	_ = s.audit.Note(e, r)
+}
 
 type ctxKey struct{}
 
@@ -86,6 +93,13 @@ func (s *Server) Handler() http.Handler {
 		srv, _ := r.Context().Value(ctxKey{}).(*mcp.Server)
 		return srv
 	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
+	// A keyless caller keeps no session: each request is served with a
+	// temporary one, so that no one, without a key, can fill the gateway with
+	// sessions or join another caller's.
+	stateless := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		srv, _ := r.Context().Value(ctxKey{}).(*mcp.Server)
+		return srv
+	}, &mcp.StreamableHTTPOptions{JSONResponse: true, Stateless: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > maxBody {
 			http.Error(w, fmt.Sprintf("request body over %d bytes", maxBody), http.StatusRequestEntityTooLarge)
@@ -94,6 +108,12 @@ func (s *Server) Handler() http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			s.serveREST(w, r)
+			return
+		}
+		if user := s.anonymousOf(r); user != "" {
+			s.used(user, "")
+			srv := s.federatedOf("anonymous:"+user, user, true)
+			stateless.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, srv)))
 			return
 		}
 		admit := s.admit

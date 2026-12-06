@@ -86,24 +86,47 @@ func (s *Server) holderOf(r *http.Request) (string, int, error) {
 	return user, 0, nil
 }
 
+// anonymousOf is the login a request to /mcp with no Authorization header
+// at all is served as, when the rights name one; "" otherwise.
+func (s *Server) anonymousOf(r *http.Request) string {
+	if _, shown := r.Header["Authorization"]; shown || r.URL.Path != "/mcp" {
+		return ""
+	}
+	return s.rights().Anonymous
+}
+
 // admitFederated serves the federated MCP server of the caller, one per key.
 func (s *Server) admitFederated(r *http.Request) (*mcp.Server, string, int, error) {
 	user, status, err := s.holderOf(r)
 	if err != nil {
 		return nil, "", status, err
 	}
-	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return s.federatedOf("federated:"+strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), user, false), user, 0, nil
+}
+
+// federatedOf is the federated server kept under cache for user, built the
+// first time. The instructions the server gives at initialize are part of
+// the cache key: when the rights change them, or the brains user reads, a
+// new server gives the new ones.
+func (s *Server) federatedOf(caller, user string, keyless bool) *mcp.Server {
+	instructions := s.instructionsOf(user)
+	cache := caller + "\x00" + instructions
 	s.mu.Lock()
-	srv, cached := s.sessions["federated:"+secret]
+	srv, cached := s.sessions[cache]
 	s.mu.Unlock()
 	if cached {
-		return srv, user, 0, nil
+		return srv
 	}
-	srv = s.federatedServer(user)
+	srv = s.federatedServer(user, instructions, keyless)
 	s.mu.Lock()
-	s.sessions["federated:"+secret] = srv
+	// The server built for older instructions is dropped: an edit of the
+	// rights does not add a server per caller.
+	if old, kept := s.latest[caller]; kept && old != cache {
+		delete(s.sessions, old)
+	}
+	s.sessions[cache], s.latest[caller] = srv, cache
 	s.mu.Unlock()
-	return srv, user, 0, nil
+	return srv
 }
 
 // brainsOf lists the brains the user may read, with the access and whether
@@ -254,8 +277,13 @@ type brainHits struct {
 	Hits   []hit
 }
 
-func (s *Server) federatedServer(user string) *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{Name: "th-gateway", Title: "Thalamus gateway: federated", Version: "0"}, nil)
+func (s *Server) federatedServer(user, instructions string, keyless bool) *mcp.Server {
+	opts := &mcp.ServerOptions{Instructions: instructions}
+	if keyless {
+		// No session id: a keyless caller has no session to come back to.
+		opts.GetSessionID = func() string { return "" }
+	}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "th-gateway", Title: "Thalamus gateway: federated", Version: "0"}, opts)
 	srv.AddTool(&mcp.Tool{Name: "th_brains", Description: "Lists the brains the caller may read, with the access (read or write) and whether a key was issued for it.", InputSchema: map[string]any{"type": "object"}},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return jsonResult(s.brainsOf(user)), nil
@@ -293,6 +321,19 @@ func (s *Server) federatedServer(user string) *mcp.Server {
 	s.addEntityTools(srv, user)
 	s.addGraphTools(srv, user)
 	return srv
+}
+
+// instructionsOf joins the instructions of the brains user reads, each
+// under its name, in the alphabetical order of the brains.
+func (s *Server) instructionsOf(user string) string {
+	r := s.rights()
+	var parts []string
+	for _, g := range r.BrainsOf(user) {
+		if text := strings.TrimSpace(r.Brains[g.Brain].Instructions); text != "" {
+			parts = append(parts, "["+g.Brain+"] "+text)
+		}
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 // recall fans the query out to the caller's brains and fuses the answers.
