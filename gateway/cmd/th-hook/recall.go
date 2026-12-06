@@ -385,11 +385,13 @@ func newFrame() frame {
 	return frame{"<thalamus-data-" + n + ">", "</thalamus-data-" + n + ">"}
 }
 
-// tagShape is the start of a tag of the frame, in any case.
-var tagShape = regexp.MustCompile(`(?i)(thalamus-data)-`)
+// tagShape is the start of a tag of the frame, in any case: after < or </,
+// so that an id or an address the agent reads again stays whole.
+var tagShape = regexp.MustCompile(`(?i)(</?thalamus-data)-`)
 
-// defuse takes the shape of the tags from the text of a brain, so that it
-// cannot write a tag even with the nonce.
+// defuse takes the ASCII shape of the tags from the text of a brain. The
+// nonce, secret, is what keeps the frame closed; this keeps a document from
+// showing a second frame.
 func defuse(text string) string {
 	return tagShape.ReplaceAllString(text, "${1}_")
 }
