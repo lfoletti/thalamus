@@ -91,7 +91,7 @@ For coding agents, Thalamus brings the knowledge into the session: through MCP f
 
 - The gateway reads `rights.yaml` and issues the keys. It reads the file again when it changes, so a removed right applies at the next call.
 - Each call goes to CortexDB with the caller's key. CortexDB checks the key on every call, so the scope of a key does not depend on the gateway.
-- The gateway keeps an audit in `audit.jsonl`, for security and traceability. The writes, the reviews, the logins and the refused calls have a line with the name of the person. The reads are counted per brain and per day, without a name. Only a brain with `audit_reads: true` in `rights.yaml` has named reads. `audit: retention_days` limits how long the lines stay.
+- The gateway keeps an audit in `audit.jsonl`, for security and traceability. The writes, the reviews, the logins and the refused calls have a line with the name of the person. The reads are counted per brain and per day, without a name. Only a brain with `audit_reads: true` in `rights.yaml` has named reads; a named `th_recall` line also keeps the question, cut to 500 characters, and a counted read keeps nothing of it. `audit: retention_days` limits how long the lines stay.
 - A user logs in with the organisation's identity provider (OpenID Connect). The gateway then issues the keys that the rights allow.
 
 ## Combining local and global brains
