@@ -112,17 +112,26 @@ func TestTheAnonymousServerFollowsTheLogin(t *testing.T) {
 	b := anonymousBench(t)
 	s := New(rights.Static(b.rights), b.a)
 	req, _ := http.NewRequest(http.MethodPost, "/mcp", nil)
-	_, first, _, err := s.admitFederated(req)
+	srv1, first, _, err := s.admitFederated(req)
 	if err != nil || first != "mdupont" {
 		t.Fatalf("first: %q %v", first, err)
 	}
 	b.rights.Anonymous = "lfoletti"
-	srv1 := s.sessions["anonymous:mdupont"]
 	srv2, second, _, err := s.admitFederated(req)
 	if err != nil || second != "lfoletti" || srv2 == srv1 {
 		t.Fatalf("second: %q %v", second, err)
 	}
 	if again, _, _, _ := s.admitFederated(req); again != srv2 {
 		t.Fatal("the anonymous server is not kept")
+	}
+}
+
+// Without anonymous in the rights, no audit line is marked anonymous, not
+// even one that names no user.
+func TestNoLineIsAnonymousWithoutTheSetting(t *testing.T) {
+	b := start(t)
+	New(rights.Static(b.rights), b.a).note(Entry{Brain: "team/acme", Tool: "th_get", OK: true})
+	if l := b.auditLines(t)[0]; l["tool"] != "th_get" || l["anonymous"] != nil {
+		t.Fatalf("audit: %+v", l)
 	}
 }
