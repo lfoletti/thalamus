@@ -467,6 +467,10 @@ func TestGcPendingAndGcReviewAreForCurators(t *testing.T) {
 		Brain   string       `json:"brain"`
 		Results []pendingHit `json:"results"`
 	}
+	r, err := sc.CallTool(context.Background(), &mcp.CallToolParams{Name: "th_pending", Arguments: map[string]any{"brain": "team/acme", "top_k": maxTopK + 1}})
+	if err != nil || !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "top_k is at most 50") || len(b.brain.calls) != 0 {
+		t.Fatalf("pending top_k 51: %v %+v", err, r)
+	}
 	got := decode[listing](t, mustCall(t, sc, "th_pending", map[string]any{"brain": "team/acme", "top_k": 1}))
 	if got.Brain != "team/acme" || len(got.Results) != 1 || got.Results[0].KnowledgeID != "spec-2" || got.Results[0].Title != "Spec" || got.Results[0].Author != "mdupont" || !strings.HasSuffix(got.Results[0].Snippet, " The…") || len(got.Results[0].Snippet) > 203 {
 		t.Fatalf("pending: %+v", got)
@@ -803,6 +807,13 @@ func TestRecallSearchesEachAlternateQuery(t *testing.T) {
 	if err != nil || !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "at most 4 alternate_queries") {
 		t.Fatalf("five variants: %v %+v", err, r)
 	}
+	r, err = s.CallTool(context.Background(), &mcp.CallToolParams{Name: "th_recall", Arguments: map[string]any{"query": "q", "top_k": maxTopK + 1}})
+	if err != nil || !r.IsError || !strings.Contains(r.Content[0].(*mcp.TextContent).Text, "top_k is at most 50") {
+		t.Fatalf("top_k 51: %v %+v", err, r)
+	}
+	if r = mustCall(t, s, "th_recall", map[string]any{"query": "q", "top_k": maxTopK}); r.IsError {
+		t.Fatalf("top_k 50: %+v", r)
+	}
 }
 
 // The schema of th_recall says the defaults the code applies, and offers
@@ -813,19 +824,22 @@ func TestRecallSchemaSaysItsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wants := map[string][]string{
+		"th_recall":  {`"passages to return, default 10"`, `default 4, 0 for none`, `"maxItems":4`, `at most 4; each is searched apart`, `"maximum":50`},
+		"th_pending": {`"maximum":50`},
+	}
 	for _, tool := range tools.Tools {
-		if tool.Name != "th_recall" {
-			continue
-		}
 		raw, _ := json.Marshal(tool.InputSchema)
-		for _, want := range []string{`"passages to return, default 10"`, `default 4, 0 for none`, `"maxItems":4`, `at most 4; each is searched apart`} {
+		for _, want := range wants[tool.Name] {
 			if !strings.Contains(string(raw), want) {
-				t.Fatalf("schema without %s: %s", want, raw)
+				t.Fatalf("%s schema without %s: %s", tool.Name, want, raw)
 			}
 		}
-		return
+		delete(wants, tool.Name)
 	}
-	t.Fatal("no th_recall")
+	if len(wants) != 0 {
+		t.Fatalf("tools missing: %v", wants)
+	}
 }
 
 // th_descend opens the sources a synthesis cites: it reads the synthesis,

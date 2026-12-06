@@ -3,7 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -421,4 +430,133 @@ func TestRightsCheckListsTheAttributions(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "team/acme  127.0.0.1:1  collection=team-acme  readers=1  writers=0  attribution=en,fr\n") || !strings.Contains(out, "team/other  127.0.0.1:1  collection=other  readers=1  writers=0\n") {
 		t.Fatalf("check: %d %q", code, out)
 	}
+}
+
+// An address other machines reach needs TLS, or --plain-http that says a
+// TLS proxy stands in front: the keys and the brains' text would travel in
+// clear. Loopback needs neither.
+func TestServeRefusesPlainHTTPOffLoopback(t *testing.T) {
+	dir := t.TempDir()
+	rightsPath, _ := writeRights(t, dir)
+	audit := filepath.Join(dir, "audit.jsonl")
+	for _, args := range [][]string{
+		{"serve", rightsPath, "--listen", "0.0.0.0:0", "--audit", audit},
+		{"serve", rightsPath, "--listen", ":0", "--audit", audit},
+		{"serve", rightsPath, "--listen", "192.0.2.1:0", "--audit", audit},
+	} {
+		if code, stderr := callBriefly(t, args...); code != 2 || !strings.Contains(stderr, "--plain-http") {
+			t.Fatalf("%v: %d %q", args, code, stderr)
+		}
+	}
+	for _, args := range [][]string{
+		{"serve", rightsPath, "--tls-cert", "c.pem", "--audit", audit},
+		{"serve", rightsPath, "--tls-key", "k.pem", "--audit", audit},
+	} {
+		if code, stderr := callBriefly(t, args...); code != 2 || !strings.Contains(stderr, "together") {
+			t.Fatalf("%v: %d %q", args, code, stderr)
+		}
+	}
+	if code, _, stderr := call(t, "serve"); code != 2 || !strings.Contains(stderr, "--plain-http") || !strings.Contains(stderr, "--tls-cert") {
+		t.Fatalf("usage: %q", stderr)
+	}
+	for addr, want := range map[string]bool{"127.0.0.1:8787": true, "[::1]:8787": true, "localhost:8787": true, "0.0.0.0:8787": false, ":8787": false, "10.0.0.5:8787": false, "nonsense": false, "example.com:8787": false} {
+		if loopback(addr) != want {
+			t.Errorf("loopback(%q) = %v", addr, !want)
+		}
+	}
+	addr, stop := serveUntil(t, "serve", rightsPath, "--listen", "0.0.0.0:0", "--plain-http", "--audit", audit)
+	if !strings.HasPrefix(addr, "http://") {
+		t.Fatalf("plain: %q", addr)
+	}
+	stop()
+}
+
+// With a certificate the gateway serves HTTPS, and says so.
+func TestServeSpeaksTLS(t *testing.T) {
+	dir := t.TempDir()
+	rightsPath, _ := writeRights(t, dir)
+	cert, key := selfSigned(t, dir)
+	addr, stop := serveUntil(t, "serve", rightsPath, "--listen", "0.0.0.0:0", "--tls-cert", cert, "--tls-key", key, "--audit", filepath.Join(dir, "audit.jsonl"))
+	defer stop()
+	if !strings.HasPrefix(addr, "https://") {
+		t.Fatalf("tls: %q", addr)
+	}
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(addr, "https://"))
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Post("https://127.0.0.1:"+port+"/mcp/team/acme", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || resp.TLS == nil {
+		t.Fatalf("status %d, tls %v", resp.StatusCode, resp.TLS != nil)
+	}
+	if resp, err := http.Post("http://127.0.0.1:"+port+"/mcp/team/acme", "application/json", strings.NewReader("{}")); err == nil {
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized {
+			t.Fatal("plain HTTP answered on the TLS port")
+		}
+	}
+}
+
+// callBriefly runs a command that must refuse at once: a serve that starts
+// instead stops after a second with exit 0, so the test fails fast.
+func callBriefly(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var out, errb lockedBuffer
+	code := run(ctx, args, &out, &errb)
+	return code, errb.String()
+}
+
+// serveUntil runs serve until stop, and returns the scheme and address it
+// printed.
+func serveUntil(t *testing.T, args ...string) (addr string, stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	out, errOut := &lockedBuffer{}, &lockedBuffer{}
+	done := make(chan int, 1)
+	go func() { done <- run(ctx, args, out, errOut) }()
+	for i := 0; i < 100 && addr == ""; i++ {
+		time.Sleep(20 * time.Millisecond)
+		if line := out.String(); strings.Contains(line, "listening on ") {
+			addr = strings.Fields(strings.SplitN(line, "listening on ", 2)[1])[0]
+		}
+	}
+	if addr == "" {
+		cancel()
+		t.Fatalf("no address printed: %q %q", out.String(), errOut.String())
+	}
+	return addr, func() {
+		cancel()
+		if code := <-done; code != 0 {
+			t.Fatalf("serve exited %d: %s", code, errOut.String())
+		}
+	}
+}
+
+func selfSigned(t *testing.T, dir string) (certFile, keyFile string) {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "thalamus"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certFile, keyFile
 }

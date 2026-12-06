@@ -63,6 +63,9 @@ func (p *provider) token(t *testing.T, key *rsa.PrivateKey, kid, alg string, cla
 	if _, ok := claims["exp"]; !ok {
 		claims["exp"] = time.Now().Add(time.Hour).Unix()
 	}
+	if _, ok := claims["email_verified"]; !ok {
+		claims["email_verified"] = true
+	}
 	return sign(t, key, kid, alg, claims)
 }
 
@@ -85,7 +88,7 @@ func sign(t *testing.T, key *rsa.PrivateKey, kid, alg string, claims map[string]
 // asked; the JWKS is fetched once and kept.
 func TestAValidTokenGivesTheLogin(t *testing.T) {
 	p := newProvider(t)
-	v := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", Claim: "email", StripDomain: true}
+	v := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", Claim: "email", StripDomain: true, Domain: "ACME.example"}
 	login, err := v.Login(context.Background(), p.token(t, p.key, "k1", "RS256", map[string]any{"email": "LFoletti@acme.example"}))
 	if err != nil || login != "lfoletti" {
 		t.Fatalf("got %q, %v", login, err)
@@ -104,6 +107,59 @@ func TestAValidTokenGivesTheLogin(t *testing.T) {
 	v3 := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", Claim: "preferred_username"}
 	if login, err = v3.Login(context.Background(), p.token(t, p.key, "k1", "RS256", map[string]any{"preferred_username": "lfoletti"})); err != nil || login != "lfoletti" {
 		t.Fatalf("other claim: %q, %v", login, err)
+	}
+}
+
+// A login read from an email needs email_verified (a boolean, or "true" as
+// a string) unless the gateway accepts unverified addresses; a token is
+// refused before its nbf, a minute of clock skew allowed; strip_domain
+// keeps the logins of its one domain and refuses the others.
+func TestTheLoginIsTheVerifiedPersonOfTheDomain(t *testing.T) {
+	p := newProvider(t)
+	tok := func(c map[string]any) string { return p.token(t, p.key, "k1", "RS256", c) }
+	v := &Verifier{Issuer: p.srv.URL, Audience: "thalamus"}
+	for _, c := range []struct {
+		name   string
+		claims map[string]any
+		want   string
+	}{
+		{"unverified", map[string]any{"email": "x@acme.example", "email_verified": false}, "email_verified"},
+		{"unverified string", map[string]any{"email": "x@acme.example", "email_verified": "false"}, "email_verified"},
+		{"no email_verified", map[string]any{"email": "x@acme.example", "email_verified": nil}, "email_verified"},
+		{"not yet valid", map[string]any{"email": "x@acme.example", "nbf": time.Now().Add(2 * time.Minute).Unix()}, "nbf"},
+		{"nbf as text", map[string]any{"email": "x@acme.example", "nbf": "9999999999"}, "nbf"},
+		{"nbf past the expiry", map[string]any{"email": "x@acme.example", "nbf": 1e300}, "nbf"},
+	} {
+		if login, err := v.Login(context.Background(), tok(c.claims)); err == nil || login != "" || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s: got %q, %v", c.name, login, err)
+		}
+	}
+	for _, c := range []map[string]any{
+		{"email": "x@acme.example", "email_verified": "TRUE"},
+		{"email": "x@acme.example", "nbf": time.Now().Add(30 * time.Second).Unix()},
+	} {
+		if login, err := v.Login(context.Background(), tok(c)); err != nil || login != "x@acme.example" {
+			t.Fatalf("%v: got %q, %v", c, login, err)
+		}
+	}
+	lax := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", AllowUnverifiedEmail: true}
+	if login, err := lax.Login(context.Background(), tok(map[string]any{"email": "x@acme.example", "email_verified": nil})); err != nil || login != "x@acme.example" {
+		t.Fatalf("unverified allowed: %q, %v", login, err)
+	}
+	// Another claim than email asks nothing of email_verified.
+	upn := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", Claim: "preferred_username"}
+	if login, err := upn.Login(context.Background(), tok(map[string]any{"preferred_username": "x", "email_verified": false})); err != nil || login != "x" {
+		t.Fatalf("other claim: %q, %v", login, err)
+	}
+	strip := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true, Domain: "acme.example"}
+	for _, email := range []string{"x@other.example", "x", "x@acme.example.evil", "\u212alaus@acme.example", "x@\u212aacme.example", "@acme.example"} {
+		if login, err := strip.Login(context.Background(), tok(map[string]any{"email": email})); err == nil || login != "" || !strings.Contains(err.Error(), "domain") && !strings.Contains(err.Error(), "no name") {
+			t.Fatalf("%s: got %q, %v", email, login, err)
+		}
+	}
+	noDomain := &Verifier{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true}
+	if login, err := noDomain.Login(context.Background(), tok(map[string]any{"email": "x@acme.example"})); err == nil || login != "" {
+		t.Fatalf("strip without domain: %q, %v", login, err)
 	}
 }
 

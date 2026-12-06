@@ -29,7 +29,7 @@ const usage = `usage:
   th-gateway key sync <rights.yaml> [--dry-run]
   th-gateway key personal issue|renew|revoke <rights.yaml> <user>
   th-gateway key state <rights.yaml>
-  th-gateway serve <rights.yaml> [--listen 127.0.0.1:8787] [--audit audit.jsonl]
+  th-gateway serve <rights.yaml> [--listen 127.0.0.1:8787] [--audit audit.jsonl] [--tls-cert cert.pem --tls-key key.pem | --plain-http]
   th-gateway login <gateway> [--env ~/.thalamus/env] [--no-browser]
   th-gateway audit <audit.jsonl> [--since YYYY-MM-DD] [--user login] [--brain brain]
   th-gateway version | --version`
@@ -320,11 +320,20 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs.SetOutput(io.Discard)
 	listen := fs.String("listen", "127.0.0.1:8787", "address to listen on")
 	auditPath := fs.String("audit", "audit.jsonl", "audit file, one JSON line per tool call")
+	certFile := fs.String("tls-cert", "", "certificate file: serve HTTPS")
+	keyFile := fs.String("tls-key", "", "private key file of the certificate")
+	plain := fs.Bool("plain-http", false, "serve plain HTTP on an address other machines reach (a TLS proxy in front)")
 	if len(args) < 1 {
 		return fmt.Errorf("%w: serve needs the rights file", errUsage)
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
+	}
+	if (*certFile == "") != (*keyFile == "") {
+		return fmt.Errorf("%w: --tls-cert and --tls-key go together", errUsage)
+	}
+	if *certFile == "" && !*plain && !loopback(*listen) {
+		return fmt.Errorf("%w: %s is reached from other machines and the keys would travel in clear: give --tls-cert and --tls-key, or --plain-http behind a TLS proxy", errUsage, *listen)
 	}
 	src, err := rights.Open(args[0])
 	if err != nil {
@@ -341,18 +350,40 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	srv := &http.Server{Handler: relay.New(src, audit).Handler(), ReadHeaderTimeout: 10 * time.Second}
-	fmt.Fprintf(out, "th-gateway listening on http://%s (/mcp federated, /mcp/<brain> per brain), audit in %s\n", lis.Addr(), *auditPath)
+	scheme := "http"
+	if *certFile != "" {
+		scheme = "https"
+	}
+	fmt.Fprintf(out, "th-gateway listening on %s://%s (/mcp federated, /mcp/<brain> per brain), audit in %s\n", scheme, lis.Addr(), *auditPath)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	err = srv.Serve(lis)
+	if *certFile != "" {
+		err = srv.ServeTLS(lis, *certFile, *keyFile)
+	} else {
+		err = srv.Serve(lis)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
 	return err
+}
+
+// loopback reports whether an address to listen on is reached from this
+// machine only.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func sortedBrains(r *rights.Rights) []string {

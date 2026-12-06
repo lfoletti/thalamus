@@ -143,6 +143,11 @@ func TestTheHookInjectsTheExtractsWithTheirProvenance(t *testing.T) {
 	if g.calls[1]["top_k"] != float64(7) {
 		t.Fatalf("top_k: %+v", g.calls[1])
 	}
+	// Above the gateway's bound, the hook asks for the bound.
+	hook(t, map[string]string{"TH_GATEWAY": url, "TH_KEY": "s3", "TH_RECALL_TOPK": "80"}, `{"prompt":"ledger rollback window"}`)
+	if g.calls[2]["top_k"] != float64(50) {
+		t.Fatalf("top_k 80: %+v", g.calls[2])
+	}
 }
 
 // The hook never blocks a prompt: every problem is exit 0 with no output,

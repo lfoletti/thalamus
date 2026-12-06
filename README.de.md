@@ -133,7 +133,7 @@ go install github.com/lfoletti/thalamus/gateway/cmd/th-hook@latest
 Das Gateway gibt es auch als Image. Legen Sie `rights.yaml` und die Schlüsseldateien in ein Verzeichnis und binden Sie es dann unter `/etc/thalamus` ein:
 
 ```sh
-docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
+docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
 ```
 
 Die Audit-Datei liegt in `/var/lib/thalamus`. Binden Sie dort ein Volume ein, um sie zu behalten. Das Gateway braucht für jedes Gehirn einen CortexDB-gRPC-Server (siehe [Ausprobieren](#try-it)).

@@ -53,7 +53,7 @@ func (p *idp) token(t *testing.T, email string) string {
 		return base64.RawURLEncoding.EncodeToString(data)
 	}
 	head := b64(map[string]string{"alg": "RS256", "kid": "k1"})
-	body := b64(map[string]any{"iss": p.srv.URL, "aud": "thalamus", "exp": time.Now().Add(time.Hour).Unix(), "email": email})
+	body := b64(map[string]any{"iss": p.srv.URL, "aud": "thalamus", "exp": time.Now().Add(time.Hour).Unix(), "email": email, "email_verified": !strings.HasPrefix(email, "unverified")})
 	sum := sha256.Sum256([]byte(head + "." + body))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, p.key, crypto.SHA256, sum[:])
 	if err != nil {
@@ -69,7 +69,7 @@ func (p *idp) token(t *testing.T, email string) string {
 func TestLoginIssuesTheKeysTheRightsAllow(t *testing.T) {
 	b := start(t)
 	p := newIDP(t)
-	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", Claim: "email", StripDomain: true}
+	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", Claim: "email", StripDomain: true, Domain: " acme.example "}
 	acme := b.rights.Brains["team/acme"]
 	acme.Pyramid = &rights.Pyramid{Collection: "acme-pyramid"}
 	b.rights.Brains["team/acme"] = acme
@@ -129,7 +129,7 @@ func TestLoginRefusals(t *testing.T) {
 	if status, body := b.rest(t, http.MethodPost, "/v1/login", p.token(t, "lfoletti@acme.example"), ""); status != http.StatusNotFound || !strings.Contains(body, "no identity provider") {
 		t.Fatalf("no block: %d %s", status, body)
 	}
-	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true}
+	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true, Domain: "acme.example"}
 	for _, c := range []struct {
 		method, token string
 		status        int
@@ -138,6 +138,8 @@ func TestLoginRefusals(t *testing.T) {
 		{http.MethodGet, p.token(t, "lfoletti@acme.example"), http.StatusMethodNotAllowed, "POST"},
 		{http.MethodPost, "not.a.token", http.StatusUnauthorized, "token"},
 		{http.MethodPost, p.token(t, "nobody@acme.example"), http.StatusForbidden, "no brain"},
+		{http.MethodPost, p.token(t, "lfoletti@other.example"), http.StatusUnauthorized, "domain"},
+		{http.MethodPost, p.token(t, "unverified@acme.example"), http.StatusUnauthorized, "email_verified"},
 	} {
 		if status, body := b.rest(t, c.method, "/v1/login", c.token, ""); status != c.status || !strings.Contains(body, c.want) {
 			t.Fatalf("%s %q: %d %s", c.method, c.token[:8], status, body)
@@ -180,5 +182,22 @@ func TestIdentityIsPublic(t *testing.T) {
 	}
 	if lines := b.auditLines(t); len(lines) != 0 {
 		t.Fatalf("a public read is not audited: %+v", lines)
+	}
+}
+
+// allow_unverified_email reaches the verifier: an address the provider
+// does not mark verified passes the token check (and then meets the
+// rights), where without it the token is refused.
+func TestLoginAcceptsAnUnverifiedEmailWhenAllowed(t *testing.T) {
+	b := start(t)
+	p := newIDP(t)
+	tok := p.token(t, "unverified@acme.example")
+	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true, Domain: "acme.example"}
+	if status, body := b.rest(t, http.MethodPost, "/v1/login", tok, ""); status != http.StatusUnauthorized || !strings.Contains(body, "email_verified") {
+		t.Fatalf("not allowed: %d %s", status, body)
+	}
+	b.rights.Identity = &rights.Identity{Issuer: p.srv.URL, Audience: "thalamus", StripDomain: true, Domain: "acme.example", AllowUnverifiedEmail: true}
+	if status, body := b.rest(t, http.MethodPost, "/v1/login", tok, ""); status != http.StatusForbidden || !strings.Contains(body, "unverified has no brain") {
+		t.Fatalf("allowed: %d %s", status, body)
 	}
 }

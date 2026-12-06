@@ -41,6 +41,10 @@ const (
 // every brain, in the passages and in the pyramid.
 const maxVariants = 4
 
+// maxTopK bounds top_k of th_recall and th_pending: each brain is asked
+// for that many passages, each of up to chunkChars characters.
+const maxTopK = 50
+
 // holderOf finds the caller behind a bearer, in the personal keys then in
 // the key files of every brain, and refuses a caller with no right left.
 func (s *Server) holderOf(r *http.Request) (string, int, error) {
@@ -259,7 +263,7 @@ func (s *Server) federatedServer(user string) *mcp.Server {
 	srv.AddTool(&mcp.Tool{Name: "th_recall", Description: "Asks every brain the caller may read (or only those named in brains, less those in skip_brains) with the caller's own key, and fuses the answers by weighted reciprocal rank. Each result is a passage of a document. Returns the results with their provenance and the brains that were skipped.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"query":       map[string]any{"type": "string", "description": "the question"},
-			"top_k":       map[string]any{"type": "integer", "description": fmt.Sprintf("passages to return, default %d", defaultTopK)},
+			"top_k":       map[string]any{"type": "integer", "description": fmt.Sprintf("passages to return, default %d", defaultTopK), "maximum": maxTopK},
 			"brains":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "restrict to these brains"},
 			"skip_brains": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "leave out these brains"},
 			"syntheses":   map[string]any{"type": "integer", "description": fmt.Sprintf("passages of the brains' pyramids of syntheses to serve first, default %d, 0 for none", defaultSyntheses)},
@@ -298,6 +302,9 @@ func (s *Server) recall(ctx context.Context, user string, args recallArgs) (reca
 	}
 	if args.TopK <= 0 {
 		args.TopK = defaultTopK
+	}
+	if args.TopK > maxTopK {
+		return recallResult{}, fmt.Errorf("th_recall: top_k is at most %d", maxTopK)
 	}
 	if len(args.Variants) > maxVariants {
 		return recallResult{}, fmt.Errorf("th_recall: at most %d alternate_queries", maxVariants)

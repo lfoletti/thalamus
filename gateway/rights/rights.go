@@ -274,6 +274,11 @@ type Identity struct {
 	Audience    string `yaml:"audience"`
 	Claim       string `yaml:"claim"`
 	StripDomain bool   `yaml:"strip_domain"`
+	// Domain is the domain strip_domain removes; strip_domain needs it.
+	Domain string `yaml:"domain"`
+	// AllowUnverifiedEmail accepts a login from an email claim without
+	// email_verified (a provider that never sends it).
+	AllowUnverifiedEmail bool `yaml:"allow_unverified_email"`
 	// ClientID is the client the provider knows the users' tools by
 	// (th-gateway login, the extension); GET /v1/identity hands it out.
 	ClientID string `yaml:"client_id"`
@@ -374,6 +379,14 @@ func Parse(data []byte) (*Rights, error) {
 	}
 	if r.Identity != nil && (strings.TrimSpace(r.Identity.Issuer) == "" || strings.TrimSpace(r.Identity.Audience) == "") {
 		return nil, errors.New("identity needs issuer and audience")
+	}
+	if r.Identity != nil && r.Identity.StripDomain && strings.TrimSpace(r.Identity.Domain) == "" {
+		return nil, errors.New("identity: strip_domain needs domain, the one domain whose logins lose it")
+	}
+	if r.Identity != nil {
+		if d := strings.TrimSpace(r.Identity.Domain); strings.ContainsAny(d, "@ ") || strings.HasSuffix(d, ".") || strings.HasPrefix(d, ".") {
+			return nil, fmt.Errorf("identity: domain %q is a bare domain, as acme.example", d)
+		}
 	}
 	if r.RetentionDays() < 0 {
 		return nil, errors.New("parse rights file: audit retention_days must not be negative")

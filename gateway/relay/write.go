@@ -86,7 +86,7 @@ func (s *Server) addWriteTools(srv *mcp.Server, user string) {
 	srv.AddTool(&mcp.Tool{Name: "th_pending", Description: "Lists the documents that wait for review in a brain the caller curates.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"brain": map[string]any{"type": "string"},
-			"top_k": map[string]any{"type": "integer", "description": "default 20"},
+			"top_k": map[string]any{"type": "integer", "description": "default 20", "maximum": maxTopK},
 		}, "required": []string{"brain"}}},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var args pendingArgs
@@ -502,6 +502,9 @@ func (s *Server) pending(ctx context.Context, user string, args pendingArgs) *mc
 	}
 	if args.TopK <= 0 {
 		args.TopK = 20
+	}
+	if args.TopK > maxTopK {
+		return errResult(fmt.Errorf("th_pending: top_k is at most %d", maxTopK))
 	}
 	hits, err := s.listPending(ctx, b, user, args.Brain, args.TopK)
 	entry := Entry{User: user, Brain: args.Brain, Tool: "th_pending"}

@@ -76,6 +76,9 @@ type ctxKey struct{}
 
 // Handler serves /mcp/<brain> for every brain of the rights file, and /mcp,
 // the federated endpoint (federated.go).
+// maxBody bounds a request body: a document th_add writes is the largest.
+const maxBody = 16 << 20
+
 func (s *Server) Handler() http.Handler {
 	// JSON responses: a plain HTTP client (curl, a script) reads them; the SDK
 	// client accepts both.
@@ -84,6 +87,11 @@ func (s *Server) Handler() http.Handler {
 		return srv
 	}, &mcp.StreamableHTTPOptions{JSONResponse: true})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBody {
+			http.Error(w, fmt.Sprintf("request body over %d bytes", maxBody), http.StatusRequestEntityTooLarge)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			s.serveREST(w, r)
 			return

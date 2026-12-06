@@ -21,7 +21,7 @@ let issuer = "";
 const token = (nonce) => {
   const now = Math.floor(Date.now() / 1000);
   const head = b64(JSON.stringify({ alg: "RS256", kid: "k1", typ: "JWT" }));
-  const body = b64(JSON.stringify({ iss: issuer, aud: audience, iat: now, exp: now + 3600, nonce, email }));
+  const body = b64(JSON.stringify({ iss: issuer, aud: audience, iat: now, exp: now + 3600, nonce, email, email_verified: true }));
   return head + "." + body + "." + sign("sha256", Buffer.from(head + "." + body), privateKey).toString("base64url");
 };
 
