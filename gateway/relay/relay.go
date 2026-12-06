@@ -70,7 +70,11 @@ func (s *Server) rights() *rights.Rights { return s.src.Current() }
 
 // note is the one way to the audit: the policy of the current rights says
 // what the call leaves there.
-func (s *Server) note(e Entry) { _ = s.audit.Note(e, s.rights()) }
+func (s *Server) note(e Entry) {
+	r := s.rights()
+	e.Anonymous = r.Anonymous != "" && e.User == r.Anonymous
+	_ = s.audit.Note(e, r)
+}
 
 type ctxKey struct{}
 

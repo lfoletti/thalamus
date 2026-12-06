@@ -300,6 +300,10 @@ type Rights struct {
 	// last call, on the gateway and on each brain. Optional: without it,
 	// nothing is kept.
 	LastUse string `yaml:"last_use"`
+	// Anonymous is the login a call to /mcp that shows no key is served as,
+	// with that login's rights and keys. Optional: without it, such a call
+	// is refused. The login reads at least one brain and writes none.
+	Anonymous string `yaml:"anonymous"`
 }
 
 // AuditPolicy says how long the audit file keeps its lines.
@@ -394,7 +398,28 @@ func Parse(data []byte) (*Rights, error) {
 	if err := r.checkFiles(); err != nil {
 		return nil, fmt.Errorf("parse rights file: %w", err)
 	}
+	if err := r.checkAnonymous(); err != nil {
+		return nil, fmt.Errorf("parse rights file: %w", err)
+	}
 	return &r, nil
+}
+
+// checkAnonymous refuses an anonymous login that reads no brain, or that
+// may write one: a call that shows no key never writes, curates or reviews.
+func (r *Rights) checkAnonymous() error {
+	if r.Anonymous == "" {
+		return nil
+	}
+	grants := r.BrainsOf(r.Anonymous)
+	if len(grants) == 0 {
+		return fmt.Errorf("anonymous: %q reads no brain", r.Anonymous)
+	}
+	for _, g := range grants {
+		if g.Access.AllowsWrite() {
+			return fmt.Errorf("anonymous: %q may write %s; the login served without a key reads only", r.Anonymous, g.Brain)
+		}
+	}
+	return nil
 }
 
 // checkFiles refuses rights that name one path for two kinds of files: the

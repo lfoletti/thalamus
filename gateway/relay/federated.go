@@ -87,23 +87,36 @@ func (s *Server) holderOf(r *http.Request) (string, int, error) {
 }
 
 // admitFederated serves the federated MCP server of the caller, one per key.
+// A request with no Authorization header at all is served as the anonymous
+// login of the rights, when they name one.
 func (s *Server) admitFederated(r *http.Request) (*mcp.Server, string, int, error) {
+	if _, shown := r.Header["Authorization"]; !shown {
+		if user := s.rights().Anonymous; user != "" {
+			s.used(user, "")
+			return s.federatedOf("anonymous:"+user, user), user, 0, nil
+		}
+	}
 	user, status, err := s.holderOf(r)
 	if err != nil {
 		return nil, "", status, err
 	}
-	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return s.federatedOf("federated:"+strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), user), user, 0, nil
+}
+
+// federatedOf is the federated server kept under cache, built for user the
+// first time.
+func (s *Server) federatedOf(cache, user string) *mcp.Server {
 	s.mu.Lock()
-	srv, cached := s.sessions["federated:"+secret]
+	srv, cached := s.sessions[cache]
 	s.mu.Unlock()
 	if cached {
-		return srv, user, 0, nil
+		return srv
 	}
 	srv = s.federatedServer(user)
 	s.mu.Lock()
-	s.sessions["federated:"+secret] = srv
+	s.sessions[cache] = srv
 	s.mu.Unlock()
-	return srv, user, 0, nil
+	return srv
 }
 
 // brainsOf lists the brains the user may read, with the access and whether
