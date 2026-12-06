@@ -91,7 +91,7 @@ GDPR：欧盟《通用数据保护条例》（Regulation (EU) 2016/679）。FADP
 
 - 网关读取 `rights.yaml` 并签发 key。文件变化时它会重新读取，因此被移除的权限在下一次调用时生效。
 - 每次调用都以调用者的 key 发往 CortexDB。CortexDB 在每次调用时检查 key，因此 key 的范围不依赖于网关。
-- 网关在 `audit.jsonl` 中保留审计记录，用于安全和可追溯性。写入、审核、登录和被拒绝的调用各有一行记录，含当事人姓名。读取按大脑、按天计数，不记录姓名。只有在 `rights.yaml` 中设置了 `audit_reads: true` 的大脑才记录具名读取。`audit: retention_days` 限制记录的保留时长。
+- 网关在 `audit.jsonl` 中保留审计记录，用于安全和可追溯性。写入、审核、登录和被拒绝的调用各有一行记录，含当事人姓名。读取按大脑、按天计数，不记录姓名。只有在 `rights.yaml` 中设置了 `audit_reads: true` 的大脑才记录具名读取；具名的 `th_recall` 记录还会保留问题，截断至 500 个字符，计数的读取则不保留任何问题内容。`audit: retention_days` 限制记录的保留时长。
 - 用户通过组织的身份提供方登录（OpenID Connect）。随后网关签发权限所允许的 key。
 
 ## <a id="combining-local-and-global-brains"></a>组合本地与全局大脑

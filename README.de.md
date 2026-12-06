@@ -91,7 +91,7 @@ Für Coding-Agenten bringt Thalamus das Wissen in die Sitzung: über MCP für je
 
 - Das Gateway liest `rights.yaml` und stellt die Schlüssel aus. Es liest die Datei erneut, wenn sie sich ändert, daher gilt ein entferntes Recht beim nächsten Aufruf.
 - Jeder Aufruf geht mit dem Schlüssel des Aufrufers an CortexDB. CortexDB prüft den Schlüssel bei jedem Aufruf, daher hängt der Geltungsbereich eines Schlüssels nicht vom Gateway ab.
-- Das Gateway führt ein Audit in `audit.jsonl`, für Sicherheit und Nachvollziehbarkeit. Die Schreibzugriffe, die Prüfungen, die Anmeldungen und die abgelehnten Aufrufe haben eine Zeile mit dem Namen der Person. Die Lesezugriffe werden pro Gehirn und pro Tag gezählt, ohne Namen. Nur ein Gehirn mit `audit_reads: true` in `rights.yaml` hat namentliche Lesezugriffe. `audit: retention_days` begrenzt, wie lange die Zeilen bleiben.
+- Das Gateway führt ein Audit in `audit.jsonl`, für Sicherheit und Nachvollziehbarkeit. Die Schreibzugriffe, die Prüfungen, die Anmeldungen und die abgelehnten Aufrufe haben eine Zeile mit dem Namen der Person. Die Lesezugriffe werden pro Gehirn und pro Tag gezählt, ohne Namen. Nur ein Gehirn mit `audit_reads: true` in `rights.yaml` hat namentliche Lesezugriffe; eine namentliche Zeile von `th_recall` behält auch die Frage, auf 500 Zeichen gekürzt, und ein gezählter Lesezugriff behält nichts davon. `audit: retention_days` begrenzt, wie lange die Zeilen bleiben.
 - Ein Benutzer meldet sich beim Identitätsanbieter der Organisation an (OpenID Connect). Das Gateway stellt dann die Schlüssel aus, die die Rechte erlauben.
 
 ## <a id="combining-local-and-global-brains"></a>Lokale und globale Gehirne kombinieren
