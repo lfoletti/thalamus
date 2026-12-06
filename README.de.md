@@ -205,7 +205,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 
 ## Roadmap
 
-**Erledigt** (2. Dezember 2026, Release 0.9.0)
+**Erledigt** (6. Dezember 2026, Release 0.9.1)
 
 - Rechte, Schlüssel und ein MCP-Endpunkt pro Gehirn.
 - Föderierter Abruf über die Gehirne, die eine Person lesen darf, mit der Quelle jedes Auszugs.
@@ -227,6 +227,7 @@ Mit einem `identity`-Block in `rights.yaml` ersetzt `th-gateway login http://127
 - Eine Konvention pro Gehirn: `rights.yaml` deklariert die Naturen, eine Startliste von Themen und die datierten Naturen. `th_add` prüft beim Schreiben die Natur, das Datum, die Id und Beinahe-Kopien. Ein Thema wächst unterwegs: Ein Kurator deklariert es mit einem Dokument `theme:<subject>`, und ein Dokument mit unbekanntem Thema wird mit seinem Vorschlag unter dem Wartethema abgelegt. `th_themes` meldet die Themen, die Vorschläge und die Kandidaten, `th_retheme` verschiebt die Dokumente eines angenommenen Vorschlags, und `th_rename` gibt einem Dokument eine neue Id; `th_get` liefert es weiter unter seinen früheren.
 - Eine Liste eines Gehirns: `th_list` gibt Id, Titel, Natur, Thema, Status und Datum der Dokumente, die der Aufrufer lesen darf, ohne ihren Text, mit Filtern und Seiten; ein Dokument in Prüfung erscheint nur für seinen Autor und die Kuratoren.
 - Ein persönlicher Schlüssel pro Person: ein Schlüssel des Gateways öffnet `/mcp` für alle Gehirne, die die Person lesen darf, wird nur als Hash gespeichert und in einem Schritt erneuert oder widerrufen (`th-gateway key personal`); die Schlüssel pro Gehirn öffnen weiterhin. Das Gateway hält den Tag des letzten Aufrufs jeder Person fest, und `th-gateway key state` sagt, wer was seit wann hält. Eine MCP-Sitzung antwortet nur dem Aufrufer, der sie geöffnet hat.
+- Ein gehärtetes Gateway: Die Anmeldung prüft `email_verified` und `nbf`, und mit `strip_domain` die Domain der Person; `top_k` und die Anfragekörper sind begrenzt; `serve` spricht TLS, und unverschlüsseltes HTTP nur auf der Loopback-Schnittstelle oder mit `--plain-http`.
 - Releases: Archive von `th-gateway`, `th-hook`, dem Plugin und der Erweiterung für macOS und Linux, `th-gateway.exe` und `th-hook.exe` für Windows, ein Docker-Image `ghcr.io/lfoletti/thalamus` und `go install`. Siehe die [Releases](https://github.com/lfoletti/thalamus/releases).
 
 **Mit CortexDB**
