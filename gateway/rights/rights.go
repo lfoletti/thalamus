@@ -72,6 +72,10 @@ type Brain struct {
 	Writers    []string `yaml:"writers"`
 	// Curators write, and review what the writers propose.
 	Curators []string `yaml:"curators"`
+	// Instructions say how to use the brain; /mcp gives them, under the
+	// brain's name, to every caller who reads it, in its answer to
+	// initialize. Optional.
+	Instructions string `yaml:"instructions"`
 	// RankWeight scales the brain's ranks in a federated recall; nil means 1.
 	RankWeight *float64 `yaml:"weight"`
 	// AuditReads asks for a named audit line per read of this brain. Without

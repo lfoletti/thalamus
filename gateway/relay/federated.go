@@ -268,7 +268,8 @@ type brainHits struct {
 }
 
 func (s *Server) federatedServer(user string) *mcp.Server {
-	srv := mcp.NewServer(&mcp.Implementation{Name: "th-gateway", Title: "Thalamus gateway: federated", Version: "0"}, nil)
+	srv := mcp.NewServer(&mcp.Implementation{Name: "th-gateway", Title: "Thalamus gateway: federated", Version: "0"},
+		&mcp.ServerOptions{Instructions: s.instructionsOf(user)})
 	srv.AddTool(&mcp.Tool{Name: "th_brains", Description: "Lists the brains the caller may read, with the access (read or write) and whether a key was issued for it.", InputSchema: map[string]any{"type": "object"}},
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return jsonResult(s.brainsOf(user)), nil
@@ -306,6 +307,18 @@ func (s *Server) federatedServer(user string) *mcp.Server {
 	s.addEntityTools(srv, user)
 	s.addGraphTools(srv, user)
 	return srv
+}
+
+// instructionsOf joins the instructions of the brains user reads, each
+// under its name, in the order of the brains.
+func (s *Server) instructionsOf(user string) string {
+	var parts []string
+	for _, g := range s.rights().BrainsOf(user) {
+		if text := strings.TrimSpace(s.rights().Brains[g.Brain].Instructions); text != "" {
+			parts = append(parts, "["+g.Brain+"] "+text)
+		}
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 // recall fans the query out to the caller's brains and fuses the answers.
