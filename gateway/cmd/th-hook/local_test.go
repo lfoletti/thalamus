@@ -179,3 +179,28 @@ func TestTheLocalBrainsShareTheirBudget(t *testing.T) {
 		t.Fatalf("shared:\n%s", ctx[:i])
 	}
 }
+
+// The sections of the local brains come framed as data too: one frame for
+// all of them, with the nonce of the shared extracts, after them.
+func TestTheLocalBrainsComeFramedAsData(t *testing.T) {
+	g := &fakeGateway{secret: "s3", results: []map[string]any{{"brain": "b", "knowledge_id": "d", "snippet": "Shared.", "provenance": "[b] d"}}}
+	url := g.start(t)
+	dir := t.TempDir()
+	projet := brainFile(t, dir, "projet.db", "- Projet memory")
+	racine := brainFile(t, dir, "racine.db", "- Racine memory")
+	env := map[string]string{"TH_GATEWAY": url, "TH_KEY": "s3", "HOME": dir,
+		"TH_LOCAL_RECALL": fakeRecall(t) + " --recall",
+		"TH_LOCAL_BRAINS": "projet=" + projet + ",racine=" + racine}
+	_, out, _ := hook(t, env, `{"prompt":"a long enough prompt"}`)
+	inside, _, _ := framed(t, contextOf(t, out), 2)
+	if inside[0] != "- [b] d: Shared." || !strings.HasPrefix(inside[1], "[local:projet]\n- Projet memory") || !strings.Contains(inside[1], "\n\n[local:racine]\n- Racine memory") {
+		t.Fatalf("inside: %q", inside)
+	}
+	// Without the shared brains, the local ones keep their frame.
+	delete(env, "TH_GATEWAY")
+	delete(env, "TH_KEY")
+	_, out, _ = hook(t, env, `{"prompt":"a long enough prompt"}`)
+	if inside, _, _ := framed(t, contextOf(t, out), 1); !strings.HasPrefix(inside[0], "[local:projet]\n- Projet memory") {
+		t.Fatalf("inside: %q", inside)
+	}
+}
