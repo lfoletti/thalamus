@@ -205,7 +205,7 @@ docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfolett
 
 ## 路线图
 
-**已完成**（2026 年 12 月 6 日，版本 0.9.1）
+**已完成**（2026 年 12 月 6 日，版本 0.9.2）
 
 - 权限、key，以及每个大脑一个 MCP 端点。
 - 在某人可读的大脑上进行联邦召回，每条摘录附有来源。
@@ -228,6 +228,7 @@ docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfolett
 - 大脑的列表：`th_list` 返回调用者可读文档的 id、标题、性质、主题、状态和日期，不含正文，支持筛选和分页；审阅中的文档只对其作者和馆员列出。
 - 每人一个个人 key：网关的一个 key 即可为此人可读的所有大脑打开 `/mcp`，只以哈希保存，可一步续期或吊销（`th-gateway key personal`）；按大脑签发的 key 仍然可用。网关记录每人最后一次调用的日期，`th-gateway key state` 说明谁自何时起持有什么。MCP 会话只应答打开它的调用者。
 - 加固的网关：登录时检查 `email_verified` 和 `nbf`，设置 `strip_domain` 时还检查此人的域名；`top_k` 和请求正文都有上限；`serve` 使用 TLS，仅在回环地址上或指定 `--plain-http` 时才使用明文 HTTP。
+- 无 key 读取：`rights.yaml` 中的 `anonymous: <login>` 将不带 key 的 `/mcp` 调用当作该只读登录名处理，不保留会话，其审计行标记为 `anonymous`。大脑可以声明 `instructions`，`/mcp` 在 `initialize` 时将其交给每个可读取该大脑的调用者。
 - 发布：适用于 macOS 和 Linux 的 `th-gateway`、`th-hook`、插件和扩展的归档文件，适用于 Windows 的 `th-gateway.exe` 和 `th-hook.exe`，Docker 镜像 `ghcr.io/lfoletti/thalamus`，以及 `go install`。参见[发布页面](https://github.com/lfoletti/thalamus/releases)。
 
 **与 CortexDB 协作**
