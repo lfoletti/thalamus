@@ -1070,6 +1070,28 @@ M = [
  ('relay/federated.go', 'return string(r[:n])', 'return text[:n]', 'relay', 'TestTheNamedRecallLineCutsALongQuestion', 'the question is cut in bytes, not characters'),
  ('relay/federated.go', 'const maxAuditQuery = 500', 'const maxAuditQuery = 501', 'relay', 'TestTheNamedRecallLineCutsALongQuestion', 'the cut is not at 500 characters'),
  ('relay/audit.go', 'if len(named) == 0 {\n\t\treturn refusals, counted', 'if false {\n\t\treturn refusals, counted', 'relay', 'TestACountedRecallKeepsNoQuestion', 'a counted recall leaves a named line with the question'),
+ # lecture sans clé et consignes d'un cerveau (feat/anonymous-read)
+ ('rights/rights.go', '\tif len(grants) == 0 {', '\tif false {', 'rights', 'TestAnonymousNamesAReadOnlyLogin', 'reads no brain'),
+ ('rights/rights.go', '\t\tif g.Access.AllowsWrite() {', '\t\tif false {', 'rights', 'TestAnonymousNamesAReadOnlyLogin', 'may write'),
+ ('rights/rights.go', '\tif err := r.checkAnonymous(); err != nil {', '\tif err := r.checkAnonymous(); false && err != nil {', 'rights', 'TestAnonymousNamesAReadOnlyLogin', 'check called'),
+ ('relay/federated.go', 'if _, shown := r.Header["Authorization"]; shown || r.URL.Path != "/mcp" {', 'if r.Header.Get("Authorization") != "" || r.URL.Path != "/mcp" {', 'relay', 'TestOnlyACallWithoutAnAuthorizationHeaderToMcpIsAnonymous', 'empty header is a header'),
+ ('relay/federated.go', 'if _, shown := r.Header["Authorization"]; shown || r.URL.Path != "/mcp" {', 'if _, shown := r.Header["Authorization"]; shown {', 'relay', 'TestOnlyACallWithoutAnAuthorizationHeaderToMcpIsAnonymous', 'only /mcp'),
+ ('relay/federated.go', '\treturn s.rights().Anonymous\n', '\treturn ""\n', 'relay', 'TestACallWithoutAKeyIsServedAsTheAnonymousLogin', 'served as anonymous'),
+ ('relay/federated.go', '\tif cached {\n\t\treturn srv\n\t}\n\tsrv = s.federatedServer', '\tif false && cached {\n\t\treturn srv\n\t}\n\tsrv = s.federatedServer', 'relay', 'TestTheFederatedServerIsKept', 'server kept (any)'),
+ ('relay/federated.go', '\t\topts.GetSessionID = func() string { return "" }\n', '', 'relay', 'TestAKeylessCallerKeepsNoSession', 'no session id for keyless'),
+ ('relay/relay.go', '&mcp.StreamableHTTPOptions{JSONResponse: true, Stateless: true}', '&mcp.StreamableHTTPOptions{JSONResponse: true}', 'relay', 'TestAKeylessCallerKeepsNoSession', 'keyless stateless'),
+ ('relay/relay.go', '\t\t\ts.used(user, "")\n\t\t\tsrv := s.federatedOf("anonymous:"+user, user, true)', '\t\t\tsrv := s.federatedOf("anonymous:"+user, user, true)', 'relay', 'TestTheAnonymousLoginsLastCallIsKept', 'last use kept'),
+ ('relay/relay.go', '\te.Anonymous = r.Anonymous != "" && e.User == r.Anonymous', '\te.Anonymous = false', 'relay', 'TestACallWithoutAKeyIsServedAsTheAnonymousLogin', 'audit marked'),
+ ('relay/relay.go', '\te.Anonymous = r.Anonymous != "" && e.User == r.Anonymous', '\te.Anonymous = e.User == r.Anonymous', 'relay', 'TestNoLineIsAnonymousWithoutTheSetting', 'guard without setting'),
+ ('relay/relay.go', '\te.Anonymous = r.Anonymous != "" && e.User == r.Anonymous', '\te.Anonymous = r.Anonymous != "" && e.User == r.Anonymous && e.Key == ""', 'relay', 'TestACallWithoutAKeyIsServedAsTheAnonymousLogin', 'anonymous key marked'),
+ ('relay/federated.go', '\tcache := caller + "\\x00" + instructions', '\tcache := caller', 'relay', 'TestTheFederatedServerIsKept', 'instructions in the cache key'),
+ ('relay/federated.go', '\t\tdelete(s.sessions, old)\n', '', 'relay', 'TestTheFederatedServerIsKept', 'older server dropped'),
+ ('relay/login.go', '\tif login == s.rights().Anonymous {', '\tif false {', 'relay', 'TestLoginRefusesTheAnonymousLogin', 'login refuses anonymous'),
+ ('cmd/th-gateway/personal.go', '\tif user == r.Anonymous {', '\tif false {', 'cmd/th-gateway', 'TestKeyPersonalRefusesTheAnonymousLogin', 'personal key refused'),
+ ('relay/federated.go', '&mcp.ServerOptions{Instructions: instructions}', '&mcp.ServerOptions{}', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'instructions served'),
+ ('relay/federated.go', 'if text := strings.TrimSpace(r.Brains[g.Brain].Instructions); text != "" {', 'if text := r.Brains[g.Brain].Instructions; text != "" {', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'blanks are none'),
+ ('relay/federated.go', '"["+g.Brain+"] "+text', 'text', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'brain named'),
+ ('relay/federated.go', 'strings.Join(parts, "\\n\\n")', 'strings.Join(parts, " ")', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'separator'),
 ]
 
 bad = 0
