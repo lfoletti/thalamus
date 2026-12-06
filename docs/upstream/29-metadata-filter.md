@@ -1,6 +1,6 @@
 # 29. `knowledge_search` garde les documents qu'un filtre de métadonnées admet
 
-**Statut** : envoyée en relecture le 1er décembre 2026 (#288 ; CI verte, Codecov : toutes les lignes modifiées couvertes ; branche `co-29-metadata-filter` du fork `lfoletti/cortexdb`, commit f7245ce, base `main` 593f32c, v2.178.0). **Dépend de** : rien ; s'appuie sur le périmètre des passages de #285. **Motivée par** : les profils de rappel de Thalamus (P1, `idea:thalamus:recall-profile-lens`, décision `decision:cortexdb:metadata-filter-upstream-path-2026-11-30` de kg-coding) : un profil doit restreindre un rappel à un thème ou écarter les documents remplacés sans relire les métadonnées côté gateway.
+**Statut** : fusionnée le 1er décembre 2026 (#288, 422cae8), sans changement, dans v2.179.0 ; pas encore en service chez kg (v2.178.0). Envoyée en relecture le même jour (CI verte, Codecov : toutes les lignes modifiées couvertes ; branche `co-29-metadata-filter` du fork `lfoletti/cortexdb`, commit f7245ce, base `main` 593f32c, v2.178.0). **Dépend de** : rien ; s'appuie sur le périmètre des passages de #285. **Motivée par** : les profils de rappel de Thalamus (P1, `idea:thalamus:recall-profile-lens`, décision `decision:cortexdb:metadata-filter-upstream-path-2026-11-30` de kg-coding) : un profil doit restreindre un rappel à un thème ou écarter les documents remplacés sans relire les métadonnées côté gateway.
 
 ## Le manque
 
