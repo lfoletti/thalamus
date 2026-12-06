@@ -249,8 +249,10 @@ func TestKeyPersonalRefusesTheAnonymousLogin(t *testing.T) {
 	if err := os.WriteFile(rightsPath, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := call(t, "key", "personal", "issue", rightsPath, "guest"); code != 1 || out != "" || !strings.Contains(errOut, "anonymous login") {
-		t.Fatalf("%d %q %q", code, out, errOut)
+	for _, verb := range []string{"issue", "renew"} {
+		if code, out, errOut := call(t, "key", "personal", verb, rightsPath, "guest"); code != 1 || out != "" || !strings.Contains(errOut, "anonymous login") {
+			t.Fatalf("%s: %d %q %q", verb, code, out, errOut)
+		}
 	}
 	if _, err := os.Stat(personal); !os.IsNotExist(err) {
 		t.Fatal("a refused issue wrote the file")

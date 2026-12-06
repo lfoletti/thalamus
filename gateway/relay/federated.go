@@ -108,9 +108,9 @@ func (s *Server) admitFederated(r *http.Request) (*mcp.Server, string, int, erro
 // first time. The instructions the server gives at initialize are part of
 // the cache key: when the rights change them, or the brains user reads, a
 // new server gives the new ones.
-func (s *Server) federatedOf(cache, user string, keyless bool) *mcp.Server {
+func (s *Server) federatedOf(caller, user string, keyless bool) *mcp.Server {
 	instructions := s.instructionsOf(user)
-	cache += "\x00" + instructions
+	cache := caller + "\x00" + instructions
 	s.mu.Lock()
 	srv, cached := s.sessions[cache]
 	s.mu.Unlock()
@@ -119,7 +119,12 @@ func (s *Server) federatedOf(cache, user string, keyless bool) *mcp.Server {
 	}
 	srv = s.federatedServer(user, instructions, keyless)
 	s.mu.Lock()
-	s.sessions[cache] = srv
+	// The server built for older instructions is dropped: an edit of the
+	// rights does not add a server per caller.
+	if old, kept := s.latest[caller]; kept && old != cache {
+		delete(s.sessions, old)
+	}
+	s.sessions[cache], s.latest[caller] = srv, cache
 	s.mu.Unlock()
 	return srv
 }
@@ -321,9 +326,10 @@ func (s *Server) federatedServer(user, instructions string, keyless bool) *mcp.S
 // instructionsOf joins the instructions of the brains user reads, each
 // under its name, in the alphabetical order of the brains.
 func (s *Server) instructionsOf(user string) string {
+	r := s.rights()
 	var parts []string
-	for _, g := range s.rights().BrainsOf(user) {
-		if text := strings.TrimSpace(s.rights().Brains[g.Brain].Instructions); text != "" {
+	for _, g := range r.BrainsOf(user) {
+		if text := strings.TrimSpace(r.Brains[g.Brain].Instructions); text != "" {
 			parts = append(parts, "["+g.Brain+"] "+text)
 		}
 	}

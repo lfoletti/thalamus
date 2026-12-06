@@ -235,7 +235,44 @@ func TestNoLineIsAnonymousWithoutTheSetting(t *testing.T) {
 func TestTheFederatedServerIsKept(t *testing.T) {
 	b := anonymousBench(t)
 	s := New(rights.Static(b.rights), b.a)
-	if first := s.federatedOf("anonymous:mdupont", "mdupont", true); s.federatedOf("anonymous:mdupont", "mdupont", true) != first {
+	first := s.federatedOf("anonymous:mdupont", "mdupont", true)
+	if s.federatedOf("anonymous:mdupont", "mdupont", true) != first {
 		t.Fatal("the server is not kept")
+	}
+	// An edit of the instructions replaces the server, it does not add one.
+	acme := b.rights.Brains["team/acme"]
+	for _, text := range []string{"One.", "Two.", "Three."} {
+		acme.Instructions = text
+		b.rights.Brains["team/acme"] = acme
+		if s.federatedOf("anonymous:mdupont", "mdupont", true) == first {
+			t.Fatal("the server did not follow the instructions")
+		}
+	}
+	if len(s.sessions) != 1 {
+		t.Fatalf("servers kept: %d", len(s.sessions))
+	}
+}
+
+// The keyless path keeps the checks of the keyed one: the bound of the body
+// and the refusal of a foreign Host on the loopback.
+func TestTheKeylessPathKeepsTheBodyBoundAndTheHostCheck(t *testing.T) {
+	b := anonymousBench(t)
+	big, _ := http.NewRequest(http.MethodPost, b.url+"/mcp", strings.NewReader(strings.Repeat("x", maxBody+1)))
+	big.Header.Set("Content-Type", "application/json")
+	big.Header.Set("Accept", "application/json, text/event-stream")
+	if resp, err := http.DefaultClient.Do(big); err != nil || resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("big body: %v %v", resp, err)
+	}
+	req, _ := http.NewRequest(http.MethodPost, b.url+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Host = "evil.example"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign host: %d", resp.StatusCode)
 	}
 }

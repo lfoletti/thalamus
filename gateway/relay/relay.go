@@ -36,6 +36,9 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[string]*mcp.Server
+	// latest is, per federated caller, the key under which its current
+	// server is kept in sessions; an older server is dropped.
+	latest map[string]string
 	// Who opened each MCP session, by session id: endpoint and user.
 	openers map[string]string
 	// The verifier of the identity block, rebuilt when the block changes.
@@ -61,7 +64,7 @@ func (s *Server) used(user, brain string) {
 
 // New makes a relay for the brains of r, auditing to a.
 func New(src *rights.Source, a *Audit) *Server {
-	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, openers: map[string]string{}, cold: map[string]time.Time{}, now: time.Now}
+	return &Server{src: src, audit: a, sessions: map[string]*mcp.Server{}, latest: map[string]string{}, openers: map[string]string{}, cold: map[string]time.Time{}, now: time.Now}
 }
 
 // rights is the rights file as of now: the source reads it again when it
