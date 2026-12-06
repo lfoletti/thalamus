@@ -133,7 +133,7 @@ go install github.com/lfoletti/thalamus/gateway/cmd/th-hook@latest
 网关也提供镜像。把 `rights.yaml` 和 key 文件放在一个目录中，然后挂载到 `/etc/thalamus`：
 
 ```sh
-docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
+docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
 ```
 
 审计文件位于 `/var/lib/thalamus`。在该处挂载一个卷以保留它。网关需要为每个大脑提供一台 CortexDB gRPC 服务器（参见[试用](#try-it)）。

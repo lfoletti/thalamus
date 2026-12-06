@@ -358,7 +358,7 @@ IDP=$!
 IDPPORT=
 for i in $(seq 1 100); do IDPPORT=$(sed -n 's|^fake idp at http://127.0.0.1:||p' "$S/data/idp.log"); [ -n "$IDPPORT" ] && break; sleep 0.2; done
 [ -n "$IDPPORT" ] && ok "the fake provider listens on a free port" || ko "fake provider" "$(cat "$S/data/idp.log")"
-printf 'identity:\n  issuer: http://127.0.0.1:%s\n  audience: thalamus\n  client_id: thalamus-cli\n  strip_domain: true\n' "$IDPPORT" >> "$S/data/rights.yaml"
+printf 'identity:\n  issuer: http://127.0.0.1:%s\n  audience: thalamus\n  client_id: thalamus-cli\n  strip_domain: true\n  domain: acme.example\n' "$IDPPORT" >> "$S/data/rights.yaml"
 code=$(rest POST /v1/login "not-a-token" "")
 [ "$code" = 401 ] && grep -q 'three parts' "$S/rest.out" && ok "POST /v1/login with a bad token is 401" || ko "login 401" "$code $(cat "$S/rest.out")"
 code=$(rest GET /v1/identity "" "")

@@ -149,3 +149,35 @@ func TestRestAddsADocument(t *testing.T) {
 		t.Fatalf("calls: %d", len(b.brain.calls))
 	}
 }
+
+// A request body is read up to maxBody bytes: past that, the gateway stops
+// reading and refuses, whatever follows.
+func TestARequestBodyIsBounded(t *testing.T) {
+	b := start(t)
+	k, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
+	body := strings.Repeat(" ", maxBody) + `{"brain":"team/acme","content":"x"}`
+	// Sent without a length, the body is cut while it is read.
+	req, _ := http.NewRequest(http.MethodPost, b.url+"/v1/add", io.MultiReader(strings.NewReader(body)))
+	req.Header.Set("Authorization", "Bearer "+k.Secret)
+	req.ContentLength = -1
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(out), "too large") {
+		t.Fatalf("body past the bound, read: %d %s", resp.StatusCode, out)
+	}
+	// With its length, it is refused before it is read, on every route.
+	for _, path := range []string{"/v1/add", "/mcp", "/mcp/team/acme"} {
+		if status, out := b.rest(t, http.MethodPost, path, k.Secret, body); status != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s past the bound: %d %s", path, status, out)
+		}
+	}
+	// At the bound, the body is read.
+	at := strings.Repeat(" ", maxBody-len(`{}`)) + `{}`
+	if status, out := b.rest(t, http.MethodPost, "/v1/add", k.Secret, at); status == http.StatusRequestEntityTooLarge {
+		t.Fatalf("a body at the bound: %d %s", status, out)
+	}
+}

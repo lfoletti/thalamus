@@ -39,6 +39,7 @@ identity:
   audience: thalamus
   client_id: thalamus
   strip_domain: true
+  domain: acme.example
 R
 LF=$("$S/th-gateway" key issue "$S/data/rights.yaml" lfoletti team/acme) || { echo "key issue failed"; exit 1; }
 LFS=$("$S/th-gateway" key issue "$S/data/rights.yaml" lfoletti org/secrets) || exit 1

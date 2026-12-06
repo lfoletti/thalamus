@@ -39,7 +39,7 @@ func (s *Server) verifier(id *rights.Identity) *identity.Verifier {
 	if s.idp != nil && s.idpFor == *id {
 		return s.idp
 	}
-	s.idp = &identity.Verifier{Issuer: id.Issuer, Audience: id.Audience, Claim: id.Claim, StripDomain: id.StripDomain}
+	s.idp = &identity.Verifier{Issuer: id.Issuer, Audience: id.Audience, Claim: id.Claim, StripDomain: id.StripDomain, Domain: strings.TrimSpace(id.Domain), AllowUnverifiedEmail: id.AllowUnverifiedEmail}
 	s.idpFor = *id
 	return s.idp
 }

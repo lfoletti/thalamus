@@ -133,7 +133,7 @@ go install github.com/lfoletti/thalamus/gateway/cmd/th-hook@latest
 ゲートウェイはイメージとしても提供されています。`rights.yaml` とキーファイルを一つのディレクトリに置き、それを `/etc/thalamus` にマウントします。
 
 ```sh
-docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
+docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
 ```
 
 監査ファイルは `/var/lib/thalamus` にあります。保持するには、そこにボリュームをマウントします。ゲートウェイには、ブレインごとに CortexDB の gRPC サーバーが必要です（[試してみる](#try-it)を参照）。

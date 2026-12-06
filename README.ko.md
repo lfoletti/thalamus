@@ -133,7 +133,7 @@ go install github.com/lfoletti/thalamus/gateway/cmd/th-hook@latest
 게이트웨이는 이미지로도 제공됩니다. `rights.yaml`과 키 파일을 한 디렉터리에 넣은 다음, 이를 `/etc/thalamus`에 마운트합니다.
 
 ```sh
-docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
+docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
 ```
 
 감사 파일은 `/var/lib/thalamus`에 있습니다. 이를 보존하려면 그 위치에 볼륨을 마운트합니다. 게이트웨이에는 브레인마다 CortexDB gRPC 서버가 필요합니다([사용해 보기](#try-it) 참조).

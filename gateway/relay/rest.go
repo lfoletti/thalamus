@@ -46,7 +46,11 @@ func (s *Server) serveREST(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/add" && r.Method == http.MethodPost:
 		var args addArgs
 		if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
-			restError(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
+			status := http.StatusBadRequest
+			if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			restError(w, status, fmt.Errorf("body: %w", err))
 			return
 		}
 		res, cause := s.write(r.Context(), user, args)

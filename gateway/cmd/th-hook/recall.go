@@ -120,6 +120,10 @@ func run(args []string, stdin io.Reader, env func(string) string, stdout, stderr
 // the same time, under the person's filter. The shared extracts come first,
 // then one section per local brain. Each side that fails is a problem and
 // leaves the other.
+// maxRecallTopK is the gateway's bound on top_k: a larger TH_RECALL_TOPK
+// asks for the bound, rather than for a refusal on every prompt.
+const maxRecallTopK = 50
+
 func recall(stdin io.Reader, get func(string) string) (string, []error) {
 	payload, _ := io.ReadAll(stdin)
 	var in hookInput
@@ -136,7 +140,7 @@ func recall(stdin io.Reader, get func(string) string) (string, []error) {
 		if err != nil || n <= 0 {
 			return "", []error{fmt.Errorf("TH_RECALL_TOPK %q is not a positive integer", v)}
 		}
-		topK = n
+		topK = min(n, maxRecallTopK)
 	}
 	choice := readFilter(recallFile(get))
 	var problems []error

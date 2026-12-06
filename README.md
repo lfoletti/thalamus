@@ -133,7 +133,7 @@ go install github.com/lfoletti/thalamus/gateway/cmd/th-hook@latest
 The gateway is also an image. Put `rights.yaml` and the key files in one directory, then mount it in `/etc/thalamus`:
 
 ```sh
-docker run -p 8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
+docker run -p 127.0.0.1:8787:8787 -v /srv/thalamus:/etc/thalamus ghcr.io/lfoletti/thalamus:latest
 ```
 
 The audit file is in `/var/lib/thalamus`. Mount a volume there to keep it. The gateway needs a CortexDB gRPC server for each brain (see [Try it](#try-it)).

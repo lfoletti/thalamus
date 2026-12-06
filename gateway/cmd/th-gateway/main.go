@@ -8,7 +8,7 @@
 //	th-gateway key revoke <rights.yaml> <user> <brain>
 //	th-gateway key list <rights.yaml>
 //	th-gateway key sync <rights.yaml> [--dry-run]
-//	th-gateway serve <rights.yaml> [--listen 127.0.0.1:8787] [--audit audit.jsonl]
+//	th-gateway serve <rights.yaml> [--listen 127.0.0.1:8787] [--audit audit.jsonl] [--tls-cert cert.pem --tls-key key.pem | --plain-http]
 //	th-gateway login <gateway> [--env ~/.thalamus/env] [--no-browser]
 //	th-gateway audit <audit.jsonl> [--since YYYY-MM-DD] [--user login] [--brain brain]
 //	th-gateway version | --version
