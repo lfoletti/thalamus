@@ -67,6 +67,16 @@ func TestACallWithoutAKeyIsServedAsTheAnonymousLogin(t *testing.T) {
 	if lines := b.auditLines(t); lines[len(lines)-1]["anonymous"] != true {
 		t.Fatalf("anonymous login's key: %+v", lines[len(lines)-1])
 	}
+	// So is a call to the endpoint of one brain with such a key.
+	one, err := b.session(t, "team/acme", k.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = one.Close() }()
+	mustCall(t, one, "knowledge_get", map[string]any{"knowledge_id": "doc-1", "collection": "team-acme"})
+	if lines := b.auditLines(t); lines[len(lines)-1]["anonymous"] != true || lines[len(lines)-1]["key"] == "" {
+		t.Fatalf("anonymous login's key on one brain: %+v", lines[len(lines)-1])
+	}
 	// A caller with another key is still known by it, and not marked anonymous.
 	kl, _ := keys.Issue(b.keysFile, "lfoletti", "team/acme", "team-acme", rights.Write)
 	mustCall(t, b.federated(t, kl.Secret), "th_recall", map[string]any{"query": "ledger", "brains": []string{"team/acme"}})
@@ -217,5 +227,15 @@ func TestNoLineIsAnonymousWithoutTheSetting(t *testing.T) {
 	New(rights.Static(b.rights), b.a).note(Entry{Brain: "team/acme", Tool: "th_get", OK: true})
 	if l := b.auditLines(t)[0]; l["tool"] != "th_get" || l["anonymous"] != nil {
 		t.Fatalf("audit: %+v", l)
+	}
+}
+
+// The federated server of a caller is built once and kept, as long as its
+// instructions do not change.
+func TestTheFederatedServerIsKept(t *testing.T) {
+	b := anonymousBench(t)
+	s := New(rights.Static(b.rights), b.a)
+	if first := s.federatedOf("anonymous:mdupont", "mdupont", true); s.federatedOf("anonymous:mdupont", "mdupont", true) != first {
+		t.Fatal("the server is not kept")
 	}
 }
