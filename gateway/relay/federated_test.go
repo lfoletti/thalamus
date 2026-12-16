@@ -825,7 +825,7 @@ func TestRecallSchemaSaysItsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	wants := map[string][]string{
-		"th_recall":  {`"passages to return, default 10"`, `default 4, 0 for none`, `"maxItems":4`, `at most 4; each is searched apart`, `"maximum":50`},
+		"th_recall":  {`"passages of the documents to return, default 10, after the syntheses"`, `default 4, 0 for none`, `"maxItems":4`, `at most 4; each is searched apart`, `"maximum":50`},
 		"th_pending": {`"maximum":50`},
 	}
 	for _, tool := range tools.Tools {
@@ -843,6 +843,7 @@ func TestRecallSchemaSaysItsDefaults(t *testing.T) {
 }
 
 // th_descend opens the sources a synthesis cites: it reads the synthesis,
+// serves its text,
 // takes the ids listed under the pyramid's sources key (a JSON list, or one
 // id), and reads each, up to limit (5 by default). A source that cannot be
 // read is listed in missing. It needs a brain with a pyramid and a read
@@ -862,6 +863,7 @@ func TestThDescendOpensTheSourcesOfASynthesis(t *testing.T) {
 		Synthesis struct {
 			KnowledgeID string `json:"knowledge_id"`
 			Title       string `json:"title"`
+			Content     string `json:"content"`
 		} `json:"synthesis"`
 		Sources []struct {
 			KnowledgeID string `json:"knowledge_id"`
@@ -877,7 +879,7 @@ func TestThDescendOpensTheSourcesOfASynthesis(t *testing.T) {
 		More int `json:"more"`
 	}
 	got := decode[descent](t, mustCall(t, s, "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "pyramide/ledger"}))
-	if got.Synthesis.KnowledgeID != "pyramide/ledger" || len(got.Sources) != 2 || got.Sources[0].KnowledgeID != "plan.md" || got.Sources[0].Content != "The code word is MARMOT." || got.Sources[0].Author != "mdupont" || got.Sources[0].SourceURL != "https://wiki/plan" || got.Sources[1].Title != "Rollback" {
+	if got.Synthesis.KnowledgeID != "pyramide/ledger" || got.Synthesis.Content != "The ledger moves on Sunday." || len(got.Sources) != 2 || got.Sources[0].KnowledgeID != "plan.md" || got.Sources[0].Content != "The code word is MARMOT." || got.Sources[0].Author != "mdupont" || got.Sources[0].SourceURL != "https://wiki/plan" || got.Sources[1].Title != "Rollback" {
 		t.Fatalf("descent: %+v", got)
 	}
 	if len(got.Missing) != 1 || got.Missing[0].KnowledgeID != "gone.md" || !strings.Contains(got.Missing[0].Reason, "no such document") || got.More != 0 {
