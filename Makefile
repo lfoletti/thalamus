@@ -31,8 +31,11 @@ precommit: fmt vet test patchcov
 
 PKGS = $(shell cd $(REPO) && git diff --name-only $(BASE) -- '*.go' | xargs -n1 dirname 2>/dev/null | sort -u | sed 's|^|./|; s|$$|/|')
 
+## fmt : les fichiers Go que la branche change contre BASE, nouveaux compris ; pas ce que l'amont a laissé hors
+## gofmt (v2.185.0, 16 décembre 2026 : des fichiers de l'amont refusaient toute poussée).
 fmt:
-	@cd $(REPO) && out=$$(gofmt -l pkg cmd); if [ -n "$$out" ]; then echo "gofmt:"; echo "$$out"; exit 1; fi
+	@cd $(REPO) && files=$$( { git diff --name-only --diff-filter=d $(BASE) -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u); \
+	if [ -n "$$files" ]; then out=$$(gofmt -l $$files); if [ -n "$$out" ]; then echo "gofmt:"; echo "$$out"; exit 1; fi; fi
 
 vet:
 	@if [ -n "$(PKGS)" ]; then cd $(REPO) && go vet $(PKGS); fi

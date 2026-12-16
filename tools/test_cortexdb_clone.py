@@ -96,5 +96,64 @@ class Makefile(unittest.TestCase):
         shutil.rmtree(tmp)
 
 
+class Fmt(unittest.TestCase):
+    """make fmt looks at the Go files the branch changes against BASE, not at what upstream left unformatted
+    (v2.185.0, 16 December 2026: upstream files out of gofmt refused every push)."""
+
+    UGLY = "package p\nfunc  F() {}\n"
+    TIDY = "package p\n\nfunc F() {}\n"
+
+    def repo(self) -> Path:
+        tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, tmp)
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "-C", str(tmp),
+                                       *a], check=True, env=clean_env(), capture_output=True)
+        (tmp / "pkg" / "up").mkdir(parents=True)
+        (tmp / "pkg" / "up" / "old.go").write_text(self.UGLY)
+        g("init", "-q", "-b", "main")
+        g("add", "-A")
+        g("commit", "-q", "-m", "upstream")
+        g("checkout", "-q", "-b", "work")
+        self.git = g
+        return tmp
+
+    def fmt(self, repo: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(["make", "-s", "--no-print-directory", "fmt", f"REPO={repo}", "BASE=main"], cwd=ROOT,
+                              env=clean_env(), capture_output=True, text=True, timeout=60)
+
+    def test_an_upstream_file_out_of_gofmt_does_not_block_the_branch(self):
+        repo = self.repo()
+        (repo / "pkg" / "mine").mkdir()
+        (repo / "pkg" / "mine" / "new.go").write_text(self.TIDY)
+        r = self.fmt(repo)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_changed_file_out_of_gofmt_is_refused(self):
+        repo = self.repo()
+        (repo / "pkg" / "mine").mkdir()
+        (repo / "pkg" / "mine" / "new.go").write_text(self.UGLY)
+        r = self.fmt(repo)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pkg/mine/new.go", r.stdout)
+        self.assertNotIn("pkg/up/old.go", r.stdout)
+
+    def test_a_committed_change_is_seen_too(self):
+        repo = self.repo()
+        (repo / "cmd").mkdir()
+        (repo / "cmd" / "main.go").write_text(self.UGLY)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "mine")
+        r = self.fmt(repo)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("cmd/main.go", r.stdout)
+
+    def test_a_deleted_file_is_not_read(self):
+        repo = self.repo()
+        self.git("rm", "-q", "pkg/up/old.go")
+        r = self.fmt(repo)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stderr, "", "gofmt was handed the deleted file")
+
+
 if __name__ == "__main__":
     unittest.main()
