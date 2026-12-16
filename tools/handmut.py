@@ -9,7 +9,11 @@ mutation (#72) : d'où cet outil, et son refus de muter un fichier non commis.
 
 Sortie 0 : le mutant est tué (une ligne `--- FAIL` ou un paquet `FAIL`).
 Sortie 1 : le mutant survit. Sortie 2 : refus (fichier non commis, OLD absent
-ou présent plusieurs fois, restauration non identique).
+ou présent plusieurs fois, restauration non identique, argument de go test
+non coupé) ou go test sans test lancé (arguments refusés, filtre vide).
+Le 16 décembre 2026, `-- $T` sous zsh, qui ne coupe pas une variable sans
+guillemets, a passé tous les arguments en un : go test les a refusés sans
+ligne FAIL, et sept mutants tués se sont dits survivants.
 
 Usage :
     python3 -I tools/handmut.py --repo <copie> --file <chemin> \
@@ -31,6 +35,28 @@ CANARY = {
 }
 
 
+def unsplit(gotest: list[str]) -> str | None:
+    """L'argument qui porte plusieurs drapeaux en un : une variable que zsh
+    n'a pas coupée ($T sans guillemets). Un motif de -run peut avoir une
+    espace ; un drapeau, jamais."""
+    for a in gotest:
+        if a.startswith("-") and any(c.isspace() for c in a):
+            return a
+    return None
+
+
+def verdict(code: int, out: str) -> str:
+    """killed, survived ou error. go test qui refuse ses arguments sort sans
+    ligne FAIL : ce n'est pas un survivant. Aucun test lancé non plus."""
+    lines = out.splitlines()
+    if any(l.startswith("--- FAIL") or l.startswith("FAIL") for l in lines):
+        return "killed"
+    oks = [l for l in lines if l.startswith("ok ")]
+    if code != 0 or all("[no tests to run]" in l for l in oks):
+        return "error"
+    return "survived"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", required=True)
@@ -40,6 +66,10 @@ def main() -> int:
     ap.add_argument("--allow-dirty", action="store_true", help="mute un fichier non commis (à éviter)")
     ap.add_argument("gotest", nargs="*", help="arguments de go test, après --")
     args = ap.parse_args()
+    bad = unsplit(args.gotest)
+    if bad is not None:
+        print(f"handmut: argument de go test non coupé {bad!r} : sous zsh, passer les arguments un à un", file=sys.stderr)
+        return 2
     if args.old == args.new:
         print("handmut: OLD et NEW sont identiques", file=sys.stderr)
         return 2
@@ -70,7 +100,12 @@ def main() -> int:
     fails = [l for l in out.splitlines() if l.startswith("--- FAIL") or l.startswith("FAIL") or l.startswith("ok ")]
     for l in fails:
         print(l)
-    killed = any(l.startswith("--- FAIL") or l.startswith("FAIL") for l in fails)
+    v = verdict(run.returncode, out)
+    if v == "error":
+        print(out.strip()[-800:], file=sys.stderr)
+        print("handmut: go test n'a lancé aucun test (arguments refusés ou filtre vide) : ni tué ni survivant", file=sys.stderr)
+        return 2
+    killed = v == "killed"
     def head(text: str) -> str:
         lines = text.strip().splitlines()
         return lines[0][:60] if lines else "(retiré)"
