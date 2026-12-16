@@ -39,6 +39,7 @@ type record struct {
 	Content     string            `json:"content,omitempty"`
 	Excerpt     *excerpt          `json:"excerpt,omitempty"`
 	Metadata    map[string]string `json:"-"`
+	Collection  string            `json:"-"`
 }
 
 type missingSource struct {
@@ -48,8 +49,10 @@ type missingSource struct {
 
 type descent struct {
 	Synthesis struct {
-		KnowledgeID string `json:"knowledge_id"`
-		Title       string `json:"title,omitempty"`
+		KnowledgeID string   `json:"knowledge_id"`
+		Title       string   `json:"title,omitempty"`
+		Content     string   `json:"content,omitempty"`
+		Excerpt     *excerpt `json:"excerpt,omitempty"`
 	} `json:"synthesis"`
 	Sources []record        `json:"sources"`
 	Missing []missingSource `json:"missing,omitempty"`
@@ -81,22 +84,37 @@ func (s *Server) readDoc(ctx context.Context, b rights.Brain, user, name, id str
 	}
 	var got struct {
 		Knowledge struct {
-			Title     string            `json:"title"`
-			SourceURL string            `json:"source_url"`
-			Author    string            `json:"author"`
-			Content   string            `json:"content"`
-			Metadata  map[string]string `json:"metadata"`
+			Title      string            `json:"title"`
+			SourceURL  string            `json:"source_url"`
+			Author     string            `json:"author"`
+			Content    string            `json:"content"`
+			Collection string            `json:"collection"`
+			Metadata   map[string]string `json:"metadata"`
 		} `json:"knowledge"`
 	}
 	if err := json.Unmarshal([]byte(result), &got); err != nil {
 		return record{}, fmt.Errorf("decode knowledge_get: %w", err)
 	}
 	k := got.Knowledge
-	return record{KnowledgeID: id, Title: k.Title, SourceURL: k.SourceURL, Author: k.Author, Content: k.Content, Metadata: k.Metadata}, nil
+	// th_get's review gate: a proposal, or a rejected document, is read by
+	// its author and the curators only; anyone else is told it is not found.
+	access, _ := s.rights().Access(user, name)
+	if st := k.Metadata["_review_status"]; st != "" && st != "accepted" && access != rights.Curate && k.Author != user {
+		return record{}, &gated{id: id, brain: name, status: st}
+	}
+	return record{KnowledgeID: id, Title: k.Title, SourceURL: k.SourceURL, Author: k.Author, Content: k.Content, Metadata: k.Metadata, Collection: k.Collection}, nil
 }
 
-// descend reads a synthesis of the brain's pyramid and the sources it cites,
-// up to the limit. A source that cannot be read is listed in missing.
+// gated is a document the review gate keeps from the caller: the caller is
+// told it is not found, the audit keeps the reason.
+type gated struct{ id, brain, status string }
+
+func (g *gated) Error() string { return fmt.Sprintf("document %q not found in %s", g.id, g.brain) }
+
+// descend reads a synthesis of the brain's pyramid, serves its text, and the
+// sources it cites, up to the limit. A source that cannot be read is listed in
+// missing. The synthesis is bound by the collection the engine names for it:
+// whole in the pyramid's, cut like a source anywhere else.
 func (s *Server) descend(ctx context.Context, user string, args descendArgs) *mcp.CallToolResult {
 	if strings.TrimSpace(args.KnowledgeID) == "" {
 		return errResult(errors.New("th_descend: knowledge_id is required"))
@@ -115,6 +133,9 @@ func (s *Server) descend(ctx context.Context, user string, args descendArgs) *mc
 	fail := func(err error) *mcp.CallToolResult {
 		entry.Error = err.Error()
 		entry.Denied = denied(err)
+		if g, ok := err.(*gated); ok {
+			entry.Error, entry.Denied = "document "+g.status+", not accepted", true
+		}
 		s.note(entry)
 		return errResult(fmt.Errorf("th_descend: %w", err))
 	}
@@ -128,6 +149,7 @@ func (s *Server) descend(ctx context.Context, user string, args descendArgs) *mc
 	}
 	var out descent
 	out.Synthesis.KnowledgeID, out.Synthesis.Title = args.KnowledgeID, syn.Title
+	out.Synthesis.Content, out.Synthesis.Excerpt = bound(b, syn.Collection, syn.Content, syn.SourceURL)
 	if len(ids) > args.Limit {
 		out.More = len(ids) - args.Limit
 		ids = ids[:args.Limit]
@@ -151,7 +173,7 @@ func (s *Server) descend(ctx context.Context, user string, args descendArgs) *mc
 }
 
 func (s *Server) addPyramidTools(srv *mcp.Server, user string) {
-	srv.AddTool(&mcp.Tool{Name: "th_descend", Description: "Opens the sources a synthesis cites: give the brain and the knowledge_id of a th_recall result marked level synthesis. Returns the synthesis, each cited document (up to limit, 5 by default), and the sources that could not be read. In a brain served in excerpts, a document is cut to its first words, with the address of the original.",
+	srv.AddTool(&mcp.Tool{Name: "th_descend", Description: "Opens the sources a synthesis cites: give the brain and the knowledge_id of a th_recall result marked level synthesis. Returns the synthesis with its text, each cited document (up to limit, 5 by default), and the sources that could not be read. In a brain served in excerpts, a document is cut to its first words, with the address of the original.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"brain":        map[string]any{"type": "string"},
 			"knowledge_id": map[string]any{"type": "string"},

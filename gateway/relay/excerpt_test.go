@@ -57,6 +57,8 @@ func excerptBench(t *testing.T) (*bench, string) {
 		"short.md":        {"id": "short.md", "collection": "team-acme", "title": "Short", "content": "Two words."},
 		"pyramide/ledger": {"id": "pyramide/ledger", "collection": "acme-pyramid", "title": "Ledger", "content": "The ledger moves on Sunday.", "metadata": map[string]string{"preuves": `["plan.md","short.md"]`}},
 		"bare.md":         {"id": "bare.md", "title": "No collection", "content": "Said by an engine that names no collection."},
+		"nocoll":          {"id": "nocoll", "title": "No collection", "content": "A synthesis whose collection the engine does not name.", "metadata": map[string]string{"preuves": "short.md"}},
+		"cites.md":        {"id": "cites.md", "collection": "team-acme", "title": "Cites", "source_url": "https://wiki/cites", "content": "A source that lists its own sources.", "metadata": map[string]string{"preuves": "short.md"}},
 	}
 	return b, k.Secret
 }
@@ -106,10 +108,16 @@ func TestThGetServesAnExcerptInABrainServedInExcerpts(t *testing.T) {
 	}
 }
 
-// th_descend cuts the sources it opens the same way.
+// th_descend cuts the sources it opens the same way. The synthesis it opens
+// stays whole in the pyramid's collection; a document of another collection
+// that names sources under the pyramid's key is cut like any source.
 func TestThDescendServesExcerptsInABrainServedInExcerpts(t *testing.T) {
 	b, secret := excerptBench(t)
 	type descent struct {
+		Synthesis struct {
+			Content string       `json:"content"`
+			Excerpt *excerptNote `json:"excerpt"`
+		} `json:"synthesis"`
 		Sources []struct {
 			KnowledgeID string       `json:"knowledge_id"`
 			Content     string       `json:"content"`
@@ -122,6 +130,17 @@ func TestThDescendServesExcerptsInABrainServedInExcerpts(t *testing.T) {
 	}
 	if got.Sources[1].Content != "Two words." || got.Sources[1].Excerpt != nil {
 		t.Fatalf("short source: %+v", got.Sources[1])
+	}
+	if got.Synthesis.Content != "The ledger moves on Sunday." || got.Synthesis.Excerpt != nil {
+		t.Fatalf("synthesis: %+v", got.Synthesis)
+	}
+	got = decode[descent](t, mustCall(t, b.federated(t, secret), "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "cites.md"}))
+	if got.Synthesis.Content != "A source that" || got.Synthesis.Excerpt == nil || *got.Synthesis.Excerpt != (excerptNote{3, 7, "https://wiki/cites"}) {
+		t.Fatalf("a source opened as a synthesis: %+v", got.Synthesis)
+	}
+	got = decode[descent](t, mustCall(t, b.federated(t, secret), "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "nocoll"}))
+	if got.Synthesis.Content != "A synthesis whose" || got.Synthesis.Excerpt == nil {
+		t.Fatalf("a synthesis without a collection is cut: %+v", got.Synthesis)
 	}
 }
 
