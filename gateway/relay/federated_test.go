@@ -1122,3 +1122,65 @@ func TestACountedRecallKeepsNoQuestion(t *testing.T) {
 		t.Fatalf("audit: %s", data)
 	}
 }
+
+// th_descend opens a synthesis and its sources under th_get's review gate:
+// a document that waits for review, or was rejected, is read for its author
+// and the curators only. For anyone else the synthesis is not found, and a
+// cited source is listed in missing, not found, without its text.
+func TestThDescendKeepsTheReviewGate(t *testing.T) {
+	b, secret := pyramidBench(t)
+	withCurator(t, b)
+	b.brain.docs = map[string]map[string]any{
+		"pyramide/draft": {"id": "pyramide/draft", "collection": "acme-pyramid", "author": "lfoletti", "content": "Draft synthesis MARMOT.", "metadata": map[string]string{"preuves": "ok.md", "_review_status": "proposed"}},
+		"pyramide/ok":    {"id": "pyramide/ok", "collection": "acme-pyramid", "content": "Accepted synthesis.", "metadata": map[string]string{"preuves": `["ok.md","draft.md","refused.md"]`, "_review_status": "accepted"}},
+		"ok.md":          {"id": "ok.md", "collection": "team-acme", "content": "Accepted source."},
+		"draft.md":       {"id": "draft.md", "collection": "team-acme", "author": "lfoletti", "content": "Draft source MARMOT.", "metadata": map[string]string{"_review_status": "proposed"}},
+		"refused.md":     {"id": "refused.md", "collection": "team-acme", "author": "lfoletti", "content": "Refused source MARMOT.", "metadata": map[string]string{"_review_status": "rejected"}},
+	}
+	sessions := map[string]*mcp.ClientSession{"lfoletti": b.federated(t, secret)}
+	for u, a := range map[string]rights.Access{"mdupont": rights.Write, "kmlead": rights.Curate} {
+		k, err := keys.IssueScoped(b.keysFile, u, "team/acme", []string{"team-acme", "acme-pyramid"}, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions[u] = b.federated(t, k.Secret)
+	}
+	res := mustCall(t, sessions["mdupont"], "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "pyramide/draft"})
+	if text := res.Content[0].(*mcp.TextContent).Text; !res.IsError || !strings.Contains(text, "not found") || strings.Contains(text, "MARMOT") {
+		t.Fatalf("a reader opened a draft synthesis: %+v", res)
+	}
+	type descent struct {
+		Synthesis struct {
+			Content string `json:"content"`
+		} `json:"synthesis"`
+		Sources []struct {
+			KnowledgeID string `json:"knowledge_id"`
+		} `json:"sources"`
+		Missing []struct {
+			KnowledgeID string `json:"knowledge_id"`
+			Reason      string `json:"reason"`
+		} `json:"missing"`
+	}
+	res = mustCall(t, sessions["mdupont"], "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "pyramide/ok"})
+	got := decode[descent](t, res)
+	if text := res.Content[0].(*mcp.TextContent).Text; strings.Contains(text, "MARMOT") || len(got.Sources) != 1 || got.Sources[0].KnowledgeID != "ok.md" || len(got.Missing) != 2 || !strings.Contains(got.Missing[0].Reason, "not found") || !strings.Contains(got.Missing[1].Reason, "not found") {
+		t.Fatalf("a reader read a source not accepted: %s", text)
+	}
+	for _, u := range []string{"lfoletti", "kmlead"} {
+		if got := decode[descent](t, mustCall(t, sessions[u], "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "pyramide/draft"})); got.Synthesis.Content != "Draft synthesis MARMOT." {
+			t.Fatalf("%s: the draft synthesis: %+v", u, got)
+		}
+		if got := decode[descent](t, mustCall(t, sessions[u], "th_descend", map[string]any{"brain": "team/acme", "knowledge_id": "pyramide/ok"})); len(got.Sources) != 3 || len(got.Missing) != 0 {
+			t.Fatalf("%s: the sources: %+v", u, got)
+		}
+	}
+	var refused []string
+	for _, l := range b.auditLines(t) {
+		if l["ok"] == false {
+			refused = append(refused, fmt.Sprint(l["user"], " ", l["error"]))
+		}
+	}
+	if len(refused) != 1 || !strings.Contains(refused[0], "mdupont") || !strings.Contains(refused[0], "proposed") {
+		t.Fatalf("audit of the refusals: %v", refused)
+	}
+}

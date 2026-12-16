@@ -96,8 +96,20 @@ func (s *Server) readDoc(ctx context.Context, b rights.Brain, user, name, id str
 		return record{}, fmt.Errorf("decode knowledge_get: %w", err)
 	}
 	k := got.Knowledge
+	// th_get's review gate: a proposal, or a rejected document, is read by
+	// its author and the curators only; anyone else is told it is not found.
+	access, _ := s.rights().Access(user, name)
+	if st := k.Metadata["_review_status"]; st != "" && st != "accepted" && access != rights.Curate && k.Author != user {
+		return record{}, &gated{id: id, brain: name, status: st}
+	}
 	return record{KnowledgeID: id, Title: k.Title, SourceURL: k.SourceURL, Author: k.Author, Content: k.Content, Metadata: k.Metadata, Collection: k.Collection}, nil
 }
+
+// gated is a document the review gate keeps from the caller: the caller is
+// told it is not found, the audit keeps the reason.
+type gated struct{ id, brain, status string }
+
+func (g *gated) Error() string { return fmt.Sprintf("document %q not found in %s", g.id, g.brain) }
 
 // descend reads a synthesis of the brain's pyramid, serves its text, and the
 // sources it cites, up to the limit. A source that cannot be read is listed in
@@ -121,6 +133,9 @@ func (s *Server) descend(ctx context.Context, user string, args descendArgs) *mc
 	fail := func(err error) *mcp.CallToolResult {
 		entry.Error = err.Error()
 		entry.Denied = denied(err)
+		if g, ok := err.(*gated); ok {
+			entry.Error, entry.Denied = "document "+g.status+", not accepted", true
+		}
 		s.note(entry)
 		return errResult(fmt.Errorf("th_descend: %w", err))
 	}

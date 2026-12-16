@@ -1118,6 +1118,13 @@ M = [
  ('relay/pyramid.go', 'bound(b, syn.Collection, syn.Content, syn.SourceURL)', 'bound(b, b.Pyramid.Collection, syn.Content, syn.SourceURL)', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'synthesis bound by its own collection'),
  ('relay/pyramid.go', 'Metadata: k.Metadata, Collection: k.Collection}', 'Metadata: k.Metadata}', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'collection read'),
  ('relay/pyramid.go', 'out.Synthesis.Content, out.Synthesis.Excerpt = bound', 'out.Synthesis.Content, _ = bound', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'cut noted'),
+ # th_descend garde le verrou de relecture de th_get
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st == "" && access < 0', 'relay', 'TestThDescendKeepsTheReviewGate', 'review gate'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && st != "accepted" && access != rights.Curate+1 && k.Author != user', 'relay', 'TestThDescendKeepsTheReviewGate', 'curators read'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && st != "accepted" && access != rights.Curate', 'relay', 'TestThDescendKeepsTheReviewGate', 'author reads'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && access != rights.Curate && k.Author != user', 'relay', 'TestThDescendKeepsTheReviewGate', 'accepted is read'),
+ ('relay/pyramid.go', '\t\t\tentry.Error, entry.Denied = "document "+g.status+", not accepted", true\n', '\t\t\t_ = g\n', 'relay', 'TestThDescendKeepsTheReviewGate', 'gate audited'),
+ ('relay/excerpt.go', '\tif b.Pyramid != nil && collection == b.Pyramid.Collection {', '\tif b.Pyramid != nil && (collection == b.Pyramid.Collection || collection == "") {', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'no collection is cut'),
 ]
 
 bad = 0
