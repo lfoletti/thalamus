@@ -10,7 +10,8 @@ mutation (#72) : d'où cet outil, et son refus de muter un fichier non commis.
 Sortie 0 : le mutant est tué (une ligne `--- FAIL` ou un paquet `FAIL`).
 Sortie 1 : le mutant survit. Sortie 2 : refus (fichier non commis, OLD absent
 ou présent plusieurs fois, restauration non identique, argument de go test
-non coupé) ou go test sans test lancé (arguments refusés, filtre vide).
+non coupé) ou go test sans test lancé (mutant qui ne compile pas, arguments
+refusés, filtre vide).
 Le 16 décembre 2026, `-- $T` sous zsh, qui ne coupe pas une variable sans
 guillemets, a passé tous les arguments en un : go test les a refusés sans
 ligne FAIL, et sept mutants tués se sont dits survivants.
@@ -49,6 +50,8 @@ def verdict(code: int, out: str) -> str:
     """killed, survived ou error. go test qui refuse ses arguments sort sans
     ligne FAIL : ce n'est pas un survivant. Aucun test lancé non plus."""
     lines = out.splitlines()
+    if "[build failed]" in out or "[setup failed]" in out:
+        return "error"
     if any(l.startswith("--- FAIL") or l.startswith("FAIL") for l in lines):
         return "killed"
     oks = [l for l in lines if l.startswith("ok ")]
@@ -103,7 +106,7 @@ def main() -> int:
     v = verdict(run.returncode, out)
     if v == "error":
         print(out.strip()[-800:], file=sys.stderr)
-        print("handmut: go test n'a lancé aucun test (arguments refusés ou filtre vide) : ni tué ni survivant", file=sys.stderr)
+        print("handmut: go test n'a lancé aucun test (mutant qui ne compile pas, arguments refusés ou filtre vide) : ni tué ni survivant", file=sys.stderr)
         return 2
     killed = v == "killed"
     def head(text: str) -> str:

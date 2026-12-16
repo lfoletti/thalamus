@@ -26,8 +26,11 @@ class Verdict(unittest.TestCase):
     def test_a_failing_test_kills(self):
         self.assertEqual(hm.verdict(1, "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\tpkg\t0.1s\n"), "killed")
 
-    def test_a_build_failure_kills(self):
-        self.assertEqual(hm.verdict(1, "# pkg\n./a.go:3: undefined: x\nFAIL\tpkg [build failed]\n"), "killed")
+    def test_a_mutant_that_does_not_build_is_an_error(self):
+        # Le 16.12.2026, trois mutants « tués » ne compilaient pas (variable
+        # inutilisée) : ils ne prouvaient rien.
+        self.assertEqual(hm.verdict(1, "# pkg\n./a.go:3: declared and not used: x\nFAIL\tpkg [build failed]\n"), "error")
+        self.assertEqual(hm.verdict(1, "FAIL\tpkg [setup failed]\n"), "error")
 
     def test_passing_tests_survive(self):
         self.assertEqual(hm.verdict(0, "ok  \tpkg\t0.3s\n"), "survived")
