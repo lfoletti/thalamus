@@ -1,6 +1,6 @@
 # 31. `expand_graph` départage les voisins à égalité de score par leur support
 
-**Statut** : brouillon ouvert le 16 décembre 2026 (liliang-cn/cortexdb#307). Branche `co-50-neighbor-support` du fork (tête 40374746), base `main` 1e9248a5 (v2.185.0). **Taille** : 134 lignes hors tests (dont la documentation), 785 lignes de tests. **Dépend de** : rien. **Motivée par** : le chantier C8 de Thalamus, point (1) : `th_entity` et `th_expand_graph` sur ai-governance rendaient, sous un `limit`, les premiers voisins par ordre alphabétique.
+**Statut** : fusionnée le 16 décembre 2026 (liliang-cn/cortexdb#307, a0a0c72f), après v2.185.0. Branche `co-50-neighbor-support` du fork (tête 40374746), base `main` 1e9248a5 (v2.185.0). **Taille** : 134 lignes hors tests (dont la documentation), 785 lignes de tests. **Dépend de** : rien. **Motivée par** : le chantier C8 de Thalamus, point (1) : `th_entity` et `th_expand_graph` sur ai-governance rendaient, sous un `limit`, les premiers voisins par ordre alphabétique.
 
 ## Le constat
 
@@ -23,4 +23,4 @@ Tests écrits avant le code. 31 mutations, 31 tuées. Trois relectures adverses 
 
 ## Reste
 
-Le point (3) de C8 (type et propriétés des nœuds vidés pour une clé restreinte) est posé à l'amont dans l'issue #306. Côté Thalamus, `th_entity` lira `support` une fois la PR fusionnée.
+Le point (3) de C8 (type et propriétés des nœuds vidés pour une clé restreinte) est posé à l'amont dans l'issue #306 ; fiche 32. Côté Thalamus, `th_entity` lira `support` une fois la PR fusionnée.
