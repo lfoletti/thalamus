@@ -1,6 +1,6 @@
 # 32. Sous une portée, une entité est servie avec le type que lui a donné une collection permise
 
-**Statut** : PR #309 ouverte en brouillon le 17 décembre 2026. Branche `co-51-scoped-node-type` du fork (tête 46c57bab), base `main` d1add2f5 (v2.185.0 et #308). **Taille** : 232 lignes hors tests ajoutées, 74 retirées ; 637 lignes de tests ; 16 fichiers. **Dépend de** : rien. **Motivée par** : le point (3) du chantier C8 de Thalamus, posé à l'amont dans l'issue #306. Sous une clé restreinte, `th_entity` et `th_expand_graph` rendaient des entités sans type, et un filtre `node_types` ne trouvait rien.
+**Statut** : PR #309 ouverte le 17 décembre 2026, en relecture (CI verte, Codecov 96,3 % : 4 lignes partielles déjà partielles sur `main`, déclarées). Branche `co-51-scoped-node-type` du fork (tête 46c57bab), base `main` d1add2f5 (v2.185.0 et #308). **Taille** : 232 lignes hors tests ajoutées, 74 retirées ; 637 lignes de tests ; 16 fichiers. **Dépend de** : rien. **Motivée par** : le point (3) du chantier C8 de Thalamus, posé à l'amont dans l'issue #306. Sous une clé restreinte, `th_entity` et `th_expand_graph` rendaient des entités sans type, et un filtre `node_types` ne trouvait rien.
 
 ## Le constat
 
