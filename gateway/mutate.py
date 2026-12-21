@@ -405,7 +405,7 @@ M = [
  ("relay/federated.go", "\t\t\t\t\tprefix = fmt.Sprintf(\"alternate query %d: \", q)", "\t\t\t\t\tprefix = \"\"", "relay", "TestRecallSearchesEachAlternateQuery", "the reason does not name the variant"),
  ('relay/federated.go', '\t\t\t\t\tif q == 0 {\n\t\t\t\t\t\ta.skips = []skipped', '\t\t\t\t\tif true {\n\t\t\t\t\t\ta.skips = []skipped', 'relay', 'TestRecallSearchesEachAlternateQuery', 'a failed variant skips the brain'),
  ('relay/federated.go', '\t\t\tfor _, h := range l.Hits {\n\t\t\t\tread = append(read, a.name+":"+h.KnowledgeID)\n\t\t\t}', '\t\t\tfor _, h := range l.Hits[:min(1, len(l.Hits))] {\n\t\t\t\tread = append(read, a.name+":"+h.KnowledgeID)\n\t\t\t}', 'relay', 'TestRecallSearchesEachAlternateQuery', 'the reads of a variant are not all audited'),
- ("relay/federated.go", "\"description\": fmt.Sprintf(\"passages to return, default %d\", defaultTopK)},", "\"description\": \"passages to return, default 5\"},", "relay", "TestRecallSchemaSaysItsDefaults", "the schema says another top_k"),
+ ("relay/federated.go", "\"description\": fmt.Sprintf(\"passages of the documents to return, default %d, after the syntheses\", defaultTopK)", "\"description\": \"passages of the documents to return, default 5, after the syntheses\"", "relay", "TestRecallSchemaSaysItsDefaults", "the schema says another top_k"),
  ("relay/federated.go", "fmt.Sprintf(\"passages of the brains' pyramids of syntheses to serve first, default %d, 0 for none\", defaultSyntheses)},", "\"passages of the brains' pyramids of syntheses to serve first, default 2, 0 for none\"},", "relay", "TestRecallSchemaSaysItsDefaults", "the schema says another number of syntheses"),
  ("relay/federated.go", "\"maxItems\": maxVariants,", "", "relay", "TestRecallSchemaSaysItsDefaults", "the schema has no bound on the variants"),
  ('relay/relay.go', 'if key, repeated := repeatedKey([]byte(args)); repeated {', 'if key, repeated := repeatedKey([]byte(args)); repeated && false {', 'relay', 'TestTheRelayRefusesArgumentsThatRepeatAKey', 'a repeated key is relayed'),
@@ -1111,6 +1111,20 @@ M = [
  ('relay/federated.go', 'if text := strings.TrimSpace(r.Brains[g.Brain].Instructions); text != "" {', 'if text := r.Brains[g.Brain].Instructions; text != "" {', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'blanks are none'),
  ('relay/federated.go', '"["+g.Brain+"] "+text', 'text', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'brain named'),
  ('relay/federated.go', 'strings.Join(parts, "\\n\\n")', 'strings.Join(parts, " ")', 'relay', 'TestInitializeCarriesTheInstructionsOfTheCallersBrains', 'separator'),
+ # C8 : th_descend sert le texte de la synthèse, borné par sa collection
+ ('relay/pyramid.go', '\tout.Synthesis.Content, out.Synthesis.Excerpt = bound(b, syn.Collection, syn.Content, syn.SourceURL)\n', '', 'relay', 'TestThDescendOpensTheSourcesOfASynthesis', 'synthesis text served'),
+ ('relay/pyramid.go', 'bound(b, syn.Collection, syn.Content, syn.SourceURL)', 'syn.Content, (*excerpt)(nil)', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'synthesis bound'),
+ ('relay/pyramid.go', 'bound(b, syn.Collection, syn.Content, syn.SourceURL)', 'bound(b, "", syn.Content, syn.SourceURL)', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'synthesis whole in the pyramid'),
+ ('relay/pyramid.go', 'bound(b, syn.Collection, syn.Content, syn.SourceURL)', 'bound(b, b.Pyramid.Collection, syn.Content, syn.SourceURL)', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'synthesis bound by its own collection'),
+ ('relay/pyramid.go', 'Metadata: k.Metadata, Collection: k.Collection}', 'Metadata: k.Metadata}', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'collection read'),
+ ('relay/pyramid.go', 'out.Synthesis.Content, out.Synthesis.Excerpt = bound', 'out.Synthesis.Content, _ = bound', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'cut noted'),
+ # th_descend garde le verrou de relecture de th_get
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st == "" && access < 0', 'relay', 'TestThDescendKeepsTheReviewGate', 'review gate'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && st != "accepted" && access != rights.Curate+1 && k.Author != user', 'relay', 'TestThDescendKeepsTheReviewGate', 'curators read'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && st != "accepted" && access != rights.Curate', 'relay', 'TestThDescendKeepsTheReviewGate', 'author reads'),
+ ('relay/pyramid.go', 'st != "" && st != "accepted" && access != rights.Curate && k.Author != user', 'st != "" && access != rights.Curate && k.Author != user', 'relay', 'TestThDescendKeepsTheReviewGate', 'accepted is read'),
+ ('relay/pyramid.go', '\t\t\tentry.Error, entry.Denied = "document "+g.status+", not accepted", true\n', '\t\t\t_ = g\n', 'relay', 'TestThDescendKeepsTheReviewGate', 'gate audited'),
+ ('relay/excerpt.go', '\tif b.Pyramid != nil && collection == b.Pyramid.Collection {', '\tif b.Pyramid != nil && (collection == b.Pyramid.Collection || collection == "") {', 'relay', 'TestThDescendServesExcerptsInABrainServedInExcerpts', 'no collection is cut'),
 ]
 
 bad = 0

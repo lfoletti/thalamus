@@ -42,7 +42,7 @@ func cut(text string, n int) (string, int, bool) {
 
 // bound is the one place a brain's excerpt rule applies: the content of a
 // document of that collection as served, and the note of the cut, nil when
-// it is whole. th_descend opens sources only, and names no collection.
+// it is whole. th_descend opens the sources it cites with no collection.
 func bound(b rights.Brain, collection, content, url string) (string, *excerpt) {
 	if b.Pyramid != nil && collection == b.Pyramid.Collection {
 		return content, nil

@@ -291,7 +291,7 @@ func (s *Server) federatedServer(user, instructions string, keyless bool) *mcp.S
 	srv.AddTool(&mcp.Tool{Name: "th_recall", Description: "Asks every brain the caller may read (or only those named in brains, less those in skip_brains) with the caller's own key, and fuses the answers by weighted reciprocal rank. Each result is a passage of a document. Returns the results with their provenance and the brains that were skipped.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{
 			"query":       map[string]any{"type": "string", "description": "the question"},
-			"top_k":       map[string]any{"type": "integer", "description": fmt.Sprintf("passages to return, default %d", defaultTopK), "maximum": maxTopK},
+			"top_k":       map[string]any{"type": "integer", "description": fmt.Sprintf("passages of the documents to return, default %d, after the syntheses", defaultTopK), "maximum": maxTopK},
 			"brains":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "restrict to these brains"},
 			"skip_brains": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "leave out these brains"},
 			"syntheses":   map[string]any{"type": "integer", "description": fmt.Sprintf("passages of the brains' pyramids of syntheses to serve first, default %d, 0 for none", defaultSyntheses)},
