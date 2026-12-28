@@ -1,6 +1,6 @@
 # 33. Un nom de deux ou trois mots est servi par les passages qui le tiennent
 
-**Statut** : en relecture depuis le 28 décembre 2026 (liliang-cn/cortexdb#340, ouverte en brouillon le même jour). Branche `co-53-short-query-terms-first` du fork (tête 061f756e), base `main` 01e93e84 (v2.190.0 et deux commits). **Taille** : 89 lignes hors tests, 294 lignes de tests. **Dépend de** : rien. **Motivée par** : la recherche de governance.news, où « vinh » rendait cinq passages sur Vinh Nguyen et « vinh nguyen » deux.
+**Statut** : fusionnée le 28 décembre 2026 (liliang-cn/cortexdb#340, 3abff095), après v2.190.0. Branche `co-53-short-query-terms-first` du fork (tête 061f756e), base `main` 01e93e84 (v2.190.0 et deux commits). **Taille** : 89 lignes hors tests, 294 lignes de tests. **Dépend de** : rien. **Motivée par** : la recherche de governance.news, où « vinh » rendait cinq passages sur Vinh Nguyen et « vinh nguyen » deux.
 
 ## Le constat
 
@@ -24,4 +24,4 @@ Tests écrits avant le code. 25 mutations à la main, 25 tuées. Deux relectures
 
 ## Reste
 
-Après fusion et montée de version : recompter les quatre questions sur ai-governance. Côté Thalamus, rien à changer : `askBrain` appelle `knowledge_search` en mode `graph`, qui passe par ce chemin.
+À la montée de la version qui portera la PR : recompter les quatre questions sur ai-governance. Côté Thalamus, rien à changer : `askBrain` appelle `knowledge_search` en mode `graph`, qui passe par ce chemin.
